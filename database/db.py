@@ -7,11 +7,12 @@ import os
 import json
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import secrets
 import threading
+import importlib.util
 from services.rag_rules import fold, has_fabric, normalize_size
 
 DB_PATH = os.environ.get('AURA_DB_PATH') or os.path.join(os.path.dirname(__file__), 'store.db')
@@ -23,79 +24,205 @@ _SCHEMA_READY_PATHS = set()
 
 def ensure_schema():
     """Apply the idempotent schema once per database path before any query."""
+    if os.environ.get('APP_ENV', '').lower() in {'test', 'testing', 'eval', 'evaluation'}:
+        explicit = os.environ.get('AURA_DB_PATH')
+        real_path = os.path.abspath(os.path.join(os.path.dirname(__file__), 'store.db'))
+        if not explicit or os.path.abspath(explicit) == real_path:
+            raise RuntimeError('Từ chối truy cập DB: chế độ test/eval cần AURA_DB_PATH trỏ tới DB tạm tường minh.')
     path = os.path.abspath(DB_PATH)
     with _SCHEMA_LOCK:
         if path in _SCHEMA_READY_PATHS and os.path.exists(path):
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        db_preexisted = os.path.exists(path) and os.path.getsize(path) > 0
         conn = sqlite3.connect(path, timeout=30)
+        conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA busy_timeout = 30000")
+            _preflight_legacy_data(conn)
+            if db_preexisted and _has_pending_migrations(conn):
+                _backup_database(conn, path)
+            conn.execute("PRAGMA journal_mode = WAL")
             with open(SCHEMA_PATH, 'r', encoding='utf-8') as schema_file:
                 conn.executescript(schema_file.read())
-            _upgrade_users_role_constraint(conn)
-            conn.commit()
+            _run_migrations(conn)
         finally:
             conn.close()
         _SCHEMA_READY_PATHS.add(path)
 
 
-def _upgrade_users_role_constraint(conn):
-    """Safely allow STAFF in databases created with the earlier role CHECK."""
-    row = conn.execute(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
-    ).fetchone()
-    if not row or "'STAFF'" in (row[0] or ""):
-        return
+def _has_pending_migrations(conn):
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not tables - {'sqlite_sequence'}:
+        return False
+    if 'schema_migrations' not in tables:
+        return True
+    applied = {row[0] for row in conn.execute('SELECT version FROM schema_migrations')}
+    migration_dir = os.path.join(os.path.dirname(__file__), 'migrations')
+    expected = {int(name[:3]) for name in os.listdir(migration_dir)
+                if name.endswith('.py') and name[:3].isdigit()}
+    return not expected.issubset(applied)
 
-    conn.execute("PRAGMA foreign_keys = OFF")
+
+def _preflight_legacy_data(conn):
+    """Reject legacy rows that would violate new hard constraints before writes."""
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'product_variants' in tables:
+        duplicate = conn.execute('''SELECT product_id,color,size,GROUP_CONCAT(id) AS ids
+            FROM product_variants GROUP BY product_id,color,size HAVING COUNT(*)>1 LIMIT 1''').fetchone()
+        if duplicate:
+            raise ValueError(
+                'Không thể áp migration: product_variants có trùng '
+                f"product_id={duplicate['product_id']}, color={duplicate['color']!r}, "
+                f"size={duplicate['size']!r} (id: {duplicate['ids']}). "
+                'Hãy hợp nhất tồn kho và cập nhật order_items/inventory_logs thủ công rồi chạy lại.'
+            )
+    if 'orders' in tables:
+        invalid = conn.execute("SELECT id,status FROM orders WHERE status NOT IN "
+            "('PENDING_PAYMENT','PAID','CANCELLED','SHIPPING','DELIVERED','REFUNDED') LIMIT 1").fetchone()
+        if invalid:
+            raise ValueError(
+                f"Không thể áp migration: orders.id={invalid['id']} có status={invalid['status']!r}. "
+                'Hãy chuyển sang trạng thái hợp lệ hoặc xử lý bản ghi rồi chạy lại.'
+            )
+    if 'payments' in tables:
+        invalid = conn.execute("SELECT id,status FROM payments WHERE status NOT IN "
+            "('PENDING','SUCCESS','FAILED','CANCELLED','REFUNDED') LIMIT 1").fetchone()
+        if invalid:
+            raise ValueError(
+                f"Không thể áp migration: payments.id={invalid['id']} có status={invalid['status']!r}. "
+                'Hãy chuyển sang trạng thái hợp lệ hoặc xử lý bản ghi rồi chạy lại.'
+            )
+
+
+def _backup_database(conn, path):
+    """Create a consistent SQLite backup before touching an existing database."""
+    if os.environ.get('AURA_SKIP_AUTO_BACKUP') == '1':
+        return None
+    existing_tables = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").fetchone()
+    if not existing_tables:
+        return None
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S_%fZ')
+    backup_path = f'{path}.bak-{stamp}'
+    destination = sqlite3.connect(backup_path)
     try:
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
-        ).fetchone()
-        if row and "'STAFF'" not in (row[0] or ""):
-            conn.execute("""
-                CREATE TABLE users_role_upgrade (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    email TEXT NOT NULL UNIQUE,
-                    password_hash TEXT NOT NULL,
-                    full_name TEXT NOT NULL,
-                    phone TEXT,
-                    role TEXT NOT NULL DEFAULT 'CUSTOMER'
-                        CHECK (role IN ('ADMIN', 'STAFF', 'CUSTOMER')),
-                    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
-            conn.execute("""
-                INSERT INTO users_role_upgrade
-                    (id, email, password_hash, full_name, phone, role, is_active, created_at)
-                SELECT id, email, password_hash, full_name, phone, role, is_active, created_at
-                FROM users
-            """)
-            conn.execute("DROP TABLE users")
-            conn.execute("ALTER TABLE users_role_upgrade RENAME TO users")
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+        conn.backup(destination)
     finally:
-        conn.execute("PRAGMA foreign_keys = ON")
+        destination.close()
+    backups = sorted(
+        (os.path.join(os.path.dirname(path), name) for name in os.listdir(os.path.dirname(path))
+         if name.startswith(os.path.basename(path) + '.bak-')),
+        key=os.path.getmtime,
+    )
+    for old_backup in backups[:-5]:
+        os.remove(old_backup)
+    logger.info('Created SQLite pre-migration backup: %s', os.path.basename(backup_path))
+    return backup_path
+
+
+def _run_migrations(conn):
+    """Apply numbered Python migrations exactly once in lexical order."""
+    migrations_dir = os.path.join(os.path.dirname(__file__), 'migrations')
+    applied = {row['version'] for row in conn.execute('SELECT version FROM schema_migrations')}
+    for filename in sorted(name for name in os.listdir(migrations_dir) if name.endswith('.py') and name[:3].isdigit()):
+        version = int(filename[:3])
+        if version in applied:
+            continue
+        path = os.path.join(migrations_dir, filename)
+        spec = importlib.util.spec_from_file_location(f'aura_migration_{version}', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        try:
+            module.migrate(conn)
+            conn.execute('INSERT INTO schema_migrations(version) VALUES (?)', (version,))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
 def get_db_connection():
     ensure_schema()
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA busy_timeout = 30000")
     conn.create_function("fold_vn", 1, fold)
     conn.create_function("normalize_size", 1, normalize_size)
     conn.create_function("has_fabric", 2, has_fabric)
     return conn
 
+
+def write_admin_audit(user_id, action, entity, entity_id, old_value, new_value, conn=None):
+    """Write a compact JSON audit entry; caller may include it in a transaction."""
+    own_connection = conn is None
+    conn = conn or get_db_connection()
+    try:
+        conn.execute('''INSERT INTO admin_audit_logs
+            (user_id,action,entity,entity_id,old_value,new_value) VALUES (?,?,?,?,?,?)''',
+            (user_id, action, entity, entity_id,
+             json.dumps(old_value, ensure_ascii=False, sort_keys=True),
+             json.dumps(new_value, ensure_ascii=False, sort_keys=True)))
+        if own_connection:
+            conn.commit()
+    finally:
+        if own_connection:
+            conn.close()
+
 def init_db():
     ensure_schema()
     seed_sample_data()
+
+
+_expiry_scheduler_started = False
+_expiry_scheduler_lock = threading.Lock()
+_expiry_scheduler_thread = None
+_expiry_scheduler_stop = None
+
+
+def start_order_expiry_scheduler(on_expired=None):
+    """Start one lightweight daemon that expires unpaid orders every minute."""
+    global _expiry_scheduler_started, _expiry_scheduler_thread, _expiry_scheduler_stop
+    if os.environ.get('DISABLE_ORDER_EXPIRY_SCHEDULER') == '1' or os.environ.get('APP_ENV', '').lower() == 'test':
+        return
+    # Flask's debug reloader imports the app in a monitor process and a worker.
+    if os.environ.get('FLASK_DEBUG') == '1' and os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
+        return
+    with _expiry_scheduler_lock:
+        if _expiry_scheduler_started:
+            return _expiry_scheduler_thread
+        _expiry_scheduler_started = True
+        stop_event = threading.Event()
+        _expiry_scheduler_stop = stop_event
+
+    def run():
+        while not stop_event.is_set():
+            try:
+                expired_count = expire_pending_orders()
+                if expired_count and callable(on_expired):
+                    on_expired(expired_count)
+            except Exception:
+                logger.exception('Pending order expiry sweep failed')
+            stop_event.wait(60)
+    _expiry_scheduler_thread = threading.Thread(target=run, name='order-expiry-scheduler', daemon=True)
+    _expiry_scheduler_thread.start()
+    return _expiry_scheduler_thread
+
+
+def stop_order_expiry_scheduler(timeout=2):
+    """Stop and join the daemon scheduler; intended for controlled shutdown/tests."""
+    global _expiry_scheduler_started, _expiry_scheduler_thread, _expiry_scheduler_stop
+    with _expiry_scheduler_lock:
+        stop_event, thread = _expiry_scheduler_stop, _expiry_scheduler_thread
+        if stop_event:
+            stop_event.set()
+    if thread and thread.is_alive() and thread is not threading.current_thread():
+        thread.join(timeout=max(0, timeout))
+    with _expiry_scheduler_lock:
+        if thread is None or not thread.is_alive():
+            _expiry_scheduler_started = False
+            _expiry_scheduler_thread = None
+            _expiry_scheduler_stop = None
 
 
 def seed_sample_data():
@@ -323,11 +450,27 @@ def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="
             return {'success': False, 'error': 'Tổng số lượng mỗi biến thể không được vượt quá 20.'}
 
     customer_info = customer_info if isinstance(customer_info, dict) else {}
+    name = str(customer_info.get('name') or '').strip()
+    phone = str(customer_info.get('phone') or '').strip()
+    address = str(customer_info.get('address') or '').strip()
+    if not name or not phone or not address:
+        return {'success': False, 'error_code': 'INVALID_CHECKOUT', 'error': 'Thiếu tên, số điện thoại hoặc địa chỉ.'}
+    if payment_method not in ('ZALOPAY_SANDBOX', 'MOMO_SANDBOX', 'VIRTUAL_SANDBOX', 'COD'):
+        return {'success': False, 'error_code': 'INVALID_CHECKOUT', 'error': 'Phương thức thanh toán không hợp lệ.'}
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
         cursor.execute("BEGIN IMMEDIATE")
-        total_amount = 0.0
+        if customer_user_id is not None:
+            pending = cursor.execute("""SELECT COUNT(*) FROM customer_order_links l
+                JOIN orders o ON o.id=l.order_id WHERE l.user_id=? AND o.status='PENDING_PAYMENT'""",
+                (customer_user_id,)).fetchone()[0]
+            max_pending = int(os.environ.get('MAX_PENDING_ORDERS_PER_USER', '3'))
+            if pending >= max_pending:
+                conn.rollback()
+                return {'success': False, 'error_code': 'PENDING_ORDER_LIMIT',
+                        'error': f'Bạn chỉ được có tối đa {max_pending} đơn chờ thanh toán cùng lúc.'}
+        total_amount = 0
         validated_items = []
         for variant_id, qty in quantities.items():
             cursor.execute("""
@@ -343,7 +486,7 @@ def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="
                     f"Sản phẩm '{variant['name']} ({variant['sku']})' chỉ còn "
                     f"{variant['stock_quantity']} chiếc, không đủ {qty} chiếc yêu cầu."
                 )
-            price = variant['discount_price'] if variant['discount_price'] is not None else variant['price']
+            price = int(round(variant['discount_price'] if variant['discount_price'] is not None else variant['price']))
             subtotal = price * qty
             total_amount += subtotal
             validated_items.append({
@@ -357,9 +500,7 @@ def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="
                                 total_amount, status, payment_method)
             VALUES (?, ?, ?, ?, ?, 'PENDING_PAYMENT', ?)
         """, (
-            order_code, customer_info.get('name', 'Khách mua hàng'),
-            customer_info.get('phone', '0901234567'),
-            customer_info.get('address', '123 Đường Mẫu, Q. Ninh Kiều, Cần Thơ'),
+            order_code, name, phone, address,
             total_amount, payment_method,
         ))
         order_id = cursor.lastrowid
@@ -404,6 +545,9 @@ def sp_process_payment_webhook(transaction_code, status="SUCCESS", *, customer_u
     """
     Thủ tục xử lý Webhook khi cổng thanh toán ảo trả về kết quả (SUCCESS / CANCELLED / FAILED)
     """
+    if status not in ('SUCCESS', 'CANCELLED', 'FAILED'):
+        return {'success': False, 'error_code': 'INVALID_STATUS', 'error': 'Trạng thái thanh toán không hợp lệ.'}
+    requested_order_status = 'PAID' if status == 'SUCCESS' else 'CANCELLED'
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
@@ -421,6 +565,10 @@ def sp_process_payment_webhook(transaction_code, status="SUCCESS", *, customer_u
 
         if payment['status'] != 'PENDING' or payment['order_status'] != 'PENDING_PAYMENT':
             conn.commit()
+            if payment['status'] != status or payment['order_status'] != requested_order_status:
+                return {'success': False, 'error_code': 'CONFLICTING_STATUS',
+                        'error': f"Đơn hàng đã ở trạng thái {payment['order_status']}; không thể chuyển sang {requested_order_status}.",
+                        'http_status': 409}
             return {
                 'success': True, 'duplicate': True,
                 'order_id': payment['order_id'], 'new_status': payment['order_status'],
@@ -471,7 +619,7 @@ def sp_process_payment_webhook(transaction_code, status="SUCCESS", *, customer_u
 
 def expire_pending_orders(now=None):
     """Cancel pending payments older than 15 minutes through the webhook path."""
-    current_time = now or datetime.utcnow()
+    current_time = now or datetime.now(timezone.utc)
     cutoff = (current_time - timedelta(minutes=15)).strftime('%Y-%m-%d %H:%M:%S')
     conn = get_db_connection()
     try:
@@ -496,9 +644,23 @@ def expire_pending_orders(now=None):
     return count
 
 
+def get_published_rag_catalog():
+    """Return only the relatively stable text used to build the lexical RAG index."""
+    conn = get_db_connection()
+    try:
+        rows = conn.execute("""
+            SELECT p.id, p.name, c.name AS category_name,
+                   p.material, p.style, p.description
+            FROM products p JOIN categories c ON c.id=p.category_id
+            WHERE p.is_published=1 ORDER BY p.id
+        """).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
 def get_all_products(category_id=None, search=None):
     """Lấy danh sách sản phẩm kèm tổng số lượng tồn kho và các biến thể"""
-    expire_pending_orders()
     conn = get_db_connection()
     cursor = conn.cursor()
     conn.execute("BEGIN")
@@ -517,8 +679,9 @@ def get_all_products(category_id=None, search=None):
         query += " AND p.category_id = ?"
         params.append(category_id)
     if search:
-        query += " AND (p.name LIKE ? OR p.material LIKE ? OR p.style LIKE ?)"
-        term = f"%{search}%"
+        query += " AND (fold_vn(p.name) LIKE ? ESCAPE '\\' OR fold_vn(p.material) LIKE ? ESCAPE '\\' OR fold_vn(p.style) LIKE ? ESCAPE '\\')"
+        escaped = fold(search).replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        term = f"%{escaped}%"
         params.extend([term, term, term])
         
     query += " GROUP BY p.id ORDER BY p.id ASC"
@@ -542,7 +705,6 @@ def get_all_products(category_id=None, search=None):
     return products
 
 def get_product_by_id(product_id):
-    expire_pending_orders()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
@@ -563,7 +725,6 @@ def get_product_by_id(product_id):
 
 def get_db_stats():
     """Hàm thống kê phục vụ giảng viên kiểm tra Database, Trigger, Order logs"""
-    expire_pending_orders()
     conn = get_db_connection()
     cursor = conn.cursor()
     
@@ -615,6 +776,9 @@ def _check_password(password, stored_hash):
     except (ValueError, AttributeError, TypeError):
         return False
 
+
+_DUMMY_PASSWORD_HASH = _hash_password('unusable-dummy-password')
+
 def _create_user_with_role(email, password, full_name, phone=None, role='CUSTOMER'):
     """Internal account creation shared by the public CUSTOMER flow and CLI seeder."""
     email = (email or '').strip().lower()
@@ -662,12 +826,12 @@ def get_user_by_email(email):
 def verify_user(email, password):
     """Xác thực; chỉ trả dữ liệu công khai, không trả password_hash."""
     user = get_user_by_email(email)
-    if not user or not user['is_active'] or not _check_password(password or '', user['password_hash']):
+    if not user:
+        _check_password(password or '', _DUMMY_PASSWORD_HASH)
+        return None
+    if not user['is_active'] or not _check_password(password or '', user['password_hash']):
         return None
     return {key: user[key] for key in ('id', 'email', 'full_name', 'phone', 'role')}
 
 
-# Chạy sau khi tất cả hàm đã được định nghĩa: áp schema cả cho DB cũ đã tồn tại,
-# rồi seed nếu cần trước khi module khác (đặc biệt RAGEngine) có thể truy vấn.
-ensure_schema()
-seed_sample_data()
+# Schema and seed are initialized by app.py; importing this module has no DB writes.

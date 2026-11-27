@@ -44,6 +44,31 @@ def register_customer_routes(app, require_login, require_csrf):
         finally:
             c.close()
 
+    @app.post('/api/customer/orders/<int:order_id>/cancel')
+    @require_login
+    @require_csrf
+    def customer_cancel_order(order_id):
+        if g.user['role'] != 'CUSTOMER':
+            return jsonify(success=False, error='Chỉ dành cho Customer'), 403
+        conn = get_db_connection()
+        try:
+            payment = conn.execute('''SELECT p.transaction_code, o.status FROM payments p
+                JOIN orders o ON o.id=p.order_id JOIN customer_order_links l ON l.order_id=o.id
+                WHERE o.id=? AND l.user_id=? ORDER BY p.id LIMIT 1''',
+                (order_id, g.user['id'])).fetchone()
+            if not payment:
+                return jsonify(success=False, error='Không tìm thấy đơn hàng'), 404
+            if payment['status'] != 'PENDING_PAYMENT':
+                return jsonify(success=False, error='Chỉ có thể hủy đơn đang chờ thanh toán.'), 409
+            from database.db import sp_process_payment_webhook
+            result = sp_process_payment_webhook(payment['transaction_code'], 'CANCELLED', customer_user_id=g.user['id'])
+            if result.get('success') and not result.get('duplicate'):
+                from app import _sync_catalog_in_background
+                _sync_catalog_in_background('customer order cancellation stock restoration')
+            return jsonify(result), (200 if result.get('success') else 409)
+        finally:
+            conn.close()
+
     @app.patch('/api/customer/profile')
     @require_login
     @require_csrf
@@ -72,36 +97,22 @@ def register_customer_routes(app, require_login, require_csrf):
         if g.user['role'] != 'CUSTOMER':
             return jsonify(success=False, error='Chỉ dành cho Customer'), 403
         data = request.get_json(silent=True)
-        if not isinstance(data, dict) or not isinstance(data.get('items'), list):
-            return jsonify(success=False, error='Dữ liệu đơn hàng không hợp lệ'), 400
-        raw_items = data['items']
-        if not 1 <= len(raw_items) <= 30:
-            return jsonify(success=False, error='Giỏ hàng phải có 1-30 dòng'), 400
-        phone = (data.get('phone') or g.user.get('phone') or '').strip()
-        address = (data.get('address') or '').strip()
-        if not (5 <= len(phone) <= 30 and 5 <= len(address) <= 300):
-            return jsonify(success=False, error='Vui lòng nhập số điện thoại và địa chỉ hợp lệ'), 400
-        quantities = {}
-        for item in raw_items:
-            if not isinstance(item, dict) or type(item.get('variant_id')) is not int or type(item.get('quantity')) is not int:
-                return jsonify(success=False, error='variant_id và quantity phải là số nguyên'), 400
-            vid, qty = item['variant_id'], item['quantity']
-            if vid <= 0 or not 1 <= qty <= 20:
-                return jsonify(success=False, error='ID hoặc số lượng không hợp lệ'), 400
-            quantities[vid] = quantities.get(vid, 0) + qty
-            if quantities[vid] > 20:
-                return jsonify(success=False, error='Vượt số lượng tối đa'), 400
+        from services.order_validation import validate_checkout
+        normalized_data = dict(data) if isinstance(data, dict) else data
+        if isinstance(normalized_data, dict):
+            normalized_data.setdefault('name', g.user['full_name'])
+            normalized_data.setdefault('phone', g.user.get('phone'))
+            normalized_data.setdefault('payment_method', 'VIRTUAL_SANDBOX')
+        checkout, validation_error = validate_checkout(normalized_data)
+        if validation_error:
+            return jsonify(success=False, error=validation_error, error_code='INVALID_CHECKOUT'), 400
         result = sp_create_order_and_deduct_stock(
-            {
-                'name': g.user['full_name'],
-                'phone': phone,
-                'address': address,
-            },
-            [{'variant_id': variant_id, 'quantity': quantity}
-             for variant_id, quantity in quantities.items()],
-            'VIRTUAL_SANDBOX',
+            checkout['customer'], checkout['items'], checkout['payment_method'],
             customer_user_id=g.user['id'],
         )
         if not result['success']:
-            return jsonify(result), 409
-        return jsonify(**result, status='PENDING_PAYMENT'), 201
+            return jsonify(result), (409 if result.get('error_code') in ('OUT_OF_STOCK', 'PENDING_ORDER_LIMIT') else 400)
+        from app import _finalize_checkout_response, _sync_catalog_in_background
+        _finalize_checkout_response(result, checkout['customer'], checkout['items'])
+        _sync_catalog_in_background('customer checkout stock deduction')
+        return jsonify(result), 201

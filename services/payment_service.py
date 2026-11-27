@@ -1,10 +1,7 @@
-"""
-ZaloPay & MoMo Virtual Payment Sandbox Simulator
-Tích hợp chuẩn cổng thanh toán chính thức của ZaloPay & MoMo Sandbox:
-- AppID, Key1, Key2 theo tài liệu nhà phát hành ZaloPay
-- Sinh chữ ký điện tử HMAC-SHA256 (MAC) theo chuẩn giao thức ZaloPay & Webhook IPN
-- Tích hợp bộ thẻ tín dụng mẫu có sẵn (Visa, Mastercard, JCB, Napas ATM, Ví ZaloPay QR)
-- Xác thực 3D-Secure OTP và kiểm tra tính toàn vẹn giao dịch
+"""Payment-flow simulator for the AURA FASHION demo.
+
+Payloads and HMAC shapes resemble sandbox examples, but this module never calls
+ZaloPay, MoMo, a bank, or a card network.
 """
 
 import hashlib
@@ -50,7 +47,7 @@ ZALOPAY_SANDBOX_CONFIG = {
     "key1": _PAYMENT_KEYS['ZALOPAY_KEY1'],
     "key2": _PAYMENT_KEYS['ZALOPAY_KEY2'],
     "endpoint": "https://sb-openapi.zalopay.vn/v2/create",
-    "gateway_name": "ZaloPay Sandbox Gateway",
+    "gateway_name": "ZaloPay Sandbox Simulator",
     "version": "2.0"
 }
 
@@ -202,13 +199,23 @@ def verify_zalopay_callback_mac(data_str, received_mac, key=None):
     return hmac.compare_digest(expected_mac, received_mac)
 
 def generate_checksum(transaction_code, amount):
-    """Tạo chữ ký số mô phỏng nhanh để bảo mật dữ liệu giao dịch"""
-    data = f"{transaction_code}|{amount}|{SECRET_KEY}"
+    """Sign the transaction code and its integer VND amount."""
+    if isinstance(amount, bool):
+        raise ValueError('Amount must be a whole number of VND')
+    normalized_amount = int(amount)
+    if float(amount) != normalized_amount:
+        raise ValueError('Amount must be a whole number of VND')
+    data = f"{transaction_code}|{normalized_amount}|{SECRET_KEY}"
     return hashlib.sha256(data.encode('utf-8')).hexdigest()
 
 def verify_checksum(transaction_code, amount, received_checksum):
     """Kiểm tra chữ ký số chống giả mạo giao dịch"""
-    expected = generate_checksum(transaction_code, amount)
+    if not isinstance(received_checksum, str):
+        return False
+    try:
+        expected = generate_checksum(transaction_code, amount)
+    except (TypeError, ValueError, OverflowError):
+        return False
     return hmac.compare_digest(expected, received_checksum)
 
 # =====================================================================
@@ -216,7 +223,7 @@ def verify_checksum(transaction_code, amount, received_checksum):
 # =====================================================================
 def create_zalopay_order_payload(order_code, transaction_code, amount, customer_info=None, items=None):
     """
-    Tạo payload đơn hàng ZaloPay chuẩn định dạng SDK `zalopay.js`:
+    Tạo payload giả lập theo định dạng SDK `zalopay.js`; không gọi ZaloPay thật.
     ZaloPay.payOrder({ appid, apptransid, mac, amount, zptranstoken, ... })
     """
     customer_info = customer_info or {}
@@ -262,12 +269,9 @@ def create_zalopay_order_payload(order_code, transaction_code, amount, customer_
         "mac": mac,
         "zptranstoken": zp_trans_token,
         "orderurl": f"https://sbgateway.zalopay.vn/pay?token={zp_trans_token}",
-        "test_cards": OFFICIAL_TEST_CARDS,
-        "test_wallets": OFFICIAL_WALLETS,
         "gateway_info": {
             "name": ZALOPAY_SANDBOX_CONFIG["gateway_name"],
             "version": ZALOPAY_SANDBOX_CONFIG["version"],
-            "key1_masked": ZALOPAY_SANDBOX_CONFIG["key1"][:6] + "..." + ZALOPAY_SANDBOX_CONFIG["key1"][-4:]
         }
     }
 
@@ -349,7 +353,7 @@ def process_card_or_wallet_payment(transaction_code, payment_type, card_data=Non
     if result["success"]:
         return {
             "success": True,
-            "message": "Thanh toán thành công qua cổng Sandbox chính thức!",
+            "message": "Thanh toán mô phỏng thành công.",
             "transaction_code": transaction_code,
             "order_id": result["order_id"],
             "payment_type": payment_type,

@@ -1,18 +1,7 @@
 """Admin product + inventory API for AURA FASHION. SQLite schema-compatible."""
 import sqlite3
-from contextlib import contextmanager
-from flask import Blueprint, jsonify, request
-from database.db import expire_pending_orders, get_db_connection
-
-
-@contextmanager
-def _transaction():
-    conn = get_db_connection()
-    try:
-        with conn:
-            yield conn
-    finally:
-        conn.close()
+from flask import Blueprint, jsonify, request, g
+from database.db import get_db_connection, write_admin_audit
 
 def _json():
     d = request.get_json(silent=True)
@@ -64,13 +53,12 @@ def _product_data(d, old=None):
     return out
 
 
-def register_admin_product_routes(app, require_admin, require_csrf, rag_service=None):
+def register_admin_product_routes(app, require_management, require_admin_only, require_csrf, catalog_service):
     bp = Blueprint('admin_product_crud', __name__)
 
     @bp.get('/api/admin/products')
-    @require_admin
+    @require_management
     def list_products():
-        expire_pending_orders()
         conn = get_db_connection()
         try:
             rows = conn.execute('''SELECT p.*, c.name AS category_name,
@@ -83,16 +71,12 @@ def register_admin_product_routes(app, require_admin, require_csrf, rag_service=
             conn.close()
 
     @bp.post('/api/admin/products')
-    @require_admin
+    @require_admin_only
     @require_csrf
     def add_product():
         try:
             fields = _product_data(_json())
-            with _transaction() as conn:
-                columns = ', '.join(fields)
-                marks = ', '.join('?' for _ in fields)
-                cur = conn.execute(f'INSERT INTO products ({columns}) VALUES ({marks})', list(fields.values()))
-                new_id = cur.lastrowid
+            new_id = catalog_service.create_product(fields)
             return jsonify(success=True, product_id=new_id), 201
         except ValueError as e:
             return jsonify(success=False, error=str(e)), 400
@@ -100,20 +84,28 @@ def register_admin_product_routes(app, require_admin, require_csrf, rag_service=
             return jsonify(success=False, error='Slug trùng hoặc danh mục không tồn tại'), 409
 
     @bp.put('/api/admin/products/<int:product_id>')
-    @require_admin
+    @require_admin_only
     @require_csrf
     def update_product(product_id):
         try:
             d = _json()
-            with _transaction() as conn:
+            conn = get_db_connection()
+            try:
                 row = conn.execute('SELECT * FROM products WHERE id=?', (product_id,)).fetchone()
-                if row is None:
-                    return jsonify(success=False, error='Không tìm thấy sản phẩm'), 404
-                fields = _product_data(d, dict(row))
-                if not fields:
-                    return jsonify(success=False, error='Không có trường cần cập nhật'), 400
-                changes = ', '.join(f'{k}=?' for k in fields)
-                conn.execute(f'UPDATE products SET {changes} WHERE id=?', [*fields.values(), product_id])
+            finally:
+                conn.close()
+            if row is None:
+                return jsonify(success=False, error='Không tìm thấy sản phẩm'), 404
+            fields = _product_data(d, dict(row))
+            if not fields:
+                return jsonify(success=False, error='Không có trường cần cập nhật'), 400
+            catalog_service.update_product(product_id, fields)
+            changed_prices = {key: {'old': row[key], 'new': fields[key]} for key in ('price', 'discount_price')
+                              if key in fields and row[key] != fields[key]}
+            if changed_prices:
+                write_admin_audit(g.user['id'], 'change_price', 'product', product_id,
+                                  {key: value['old'] for key, value in changed_prices.items()},
+                                  {key: value['new'] for key, value in changed_prices.items()})
             return jsonify(success=True, product_id=product_id)
         except ValueError as e:
             return jsonify(success=False, error=str(e)), 400
@@ -121,32 +113,74 @@ def register_admin_product_routes(app, require_admin, require_csrf, rag_service=
             return jsonify(success=False, error='Slug trùng hoặc danh mục không tồn tại'), 409
 
     @bp.patch('/api/admin/products/<int:product_id>/visibility')
-    @require_admin
+    @require_admin_only
     @require_csrf
     def set_visibility(product_id):
         try:
             d = _json()
             if type(d.get('is_published')) is not bool:
                 raise ValueError('is_published phải là true hoặc false')
-            with _transaction() as conn:
-                cur = conn.execute('UPDATE products SET is_published=? WHERE id=?', (int(d['is_published']), product_id))
-                if cur.rowcount == 0:
-                    return jsonify(success=False, error='Không tìm thấy sản phẩm'), 404
+            conn = get_db_connection()
+            try:
+                old = conn.execute('SELECT is_published FROM products WHERE id=?', (product_id,)).fetchone()
+            finally:
+                conn.close()
+            if old is None:
+                return jsonify(success=False, error='Không tìm thấy sản phẩm'), 404
+            if catalog_service.set_visibility(product_id, d['is_published']) == 0:
+                return jsonify(success=False, error='Không tìm thấy sản phẩm'), 404
+            if old['is_published'] != int(d['is_published']):
+                write_admin_audit(g.user['id'], 'change_visibility', 'product', product_id,
+                                  {'is_published': old['is_published']}, {'is_published': int(d['is_published'])})
             return jsonify(success=True, product_id=product_id, is_published=d['is_published'])
         except ValueError as e:
             return jsonify(success=False, error=str(e)), 400
 
+    @bp.delete('/api/admin/products/<int:product_id>')
+    @require_admin_only
+    @require_csrf
+    def delete_product(product_id):
+        try:
+            conn = get_db_connection()
+            try:
+                old = conn.execute('SELECT id,name,slug,is_published FROM products WHERE id=?', (product_id,)).fetchone()
+            finally:
+                conn.close()
+            if old is None:
+                return jsonify(success=False, error='Không tìm thấy sản phẩm'), 404
+            rowcount, archived = catalog_service.delete_product(product_id)
+            if rowcount == 0:
+                return jsonify(success=False, error='Không tìm thấy sản phẩm'), 404
+            write_admin_audit(g.user['id'], 'delete_or_archive', 'product', product_id,
+                              dict(old), {'archived': bool(archived), 'deleted': not bool(archived)})
+            return jsonify(success=True, product_id=product_id, archived=archived)
+        except sqlite3.IntegrityError:
+            return jsonify(success=False, error='Sản phẩm có phát sinh đơn hàng nên không thể xóa'), 409
+
     @bp.patch('/api/admin/variants/<int:variant_id>/stock')
-    @require_admin
+    @require_management
     @require_csrf
     def set_stock(variant_id):
         try:
             n = _stock(_json().get('stock_quantity'))
-            with _transaction() as conn:
+            conn = get_db_connection()
+            try:
+                conn.execute('BEGIN IMMEDIATE')
+                old = conn.execute('SELECT stock_quantity FROM product_variants WHERE id=?', (variant_id,)).fetchone()
                 cur = conn.execute('UPDATE product_variants SET stock_quantity=? WHERE id=?', (n, variant_id))
                 if cur.rowcount == 0:
+                    conn.rollback()
                     return jsonify(success=False, error='Không tìm thấy biến thể'), 404
+                if old['stock_quantity'] != n:
+                    write_admin_audit(g.user['id'], 'change_stock', 'variant', variant_id,
+                                      {'stock_quantity': old['stock_quantity']}, {'stock_quantity': n}, conn)
                 # trg_log_inventory_change trong schema.sql tự ghi log.
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
             return jsonify(success=True, variant_id=variant_id, stock_quantity=n)
         except ValueError as e:
             return jsonify(success=False, error=str(e)), 400

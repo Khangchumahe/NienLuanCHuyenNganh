@@ -9,7 +9,7 @@ from flask import (
     abort
 )
 
-from database.db import expire_pending_orders, get_db_connection
+from database.db import get_db_connection
 
 
 def register_admin_dashboard_routes(app, require_admin, current_user):
@@ -59,7 +59,6 @@ def register_admin_dashboard_routes(app, require_admin, current_user):
     @app.get('/api/admin/dashboard/summary')
     @require_admin
     def admin_dashboard_summary():
-        expire_pending_orders()
         today = datetime.now(
             timezone(timedelta(hours=7))
         ).date()

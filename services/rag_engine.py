@@ -12,7 +12,7 @@ import math
 import re
 from threading import RLock
 import unicodedata
-from database.db import get_all_products
+from database.db import get_all_products, get_published_rag_catalog
 from services.rag_rules import (
     HEIGHT, STOP_WORDS, STOCK_QUESTION, WEIGHT, base_product_name, catalog_query, detect_category_hint,
     detect_gender, expand_term_groups, fold, matching_sizes, matching_variants,
@@ -36,7 +36,46 @@ class RAGEngine:
         self._data_lock = RLock()
         self.knowledge_base = []
         self.idf = {}
+        self._source_signature = None
         self.sync_knowledge_base()
+
+    @staticmethod
+    def _catalog_signature(products):
+        return tuple(sorted((
+            product['id'], product['name'], product['category_name'],
+            product.get('material') or '', product.get('style') or '',
+            product.get('description') or '',
+        ) for product in products))
+
+    def _rebuild_from_products(self, products):
+        chunks = []
+        for product in products:
+            weights = Counter()
+            # Only relatively stable catalog text belongs in the lexical index.
+            for field, weight in ((product['name'], 3), (product['category_name'], 2),
+                                  (product.get('material'), 1.5), (product.get('style'), 1.5),
+                                  (product.get('description'), 1)):
+                for token in self._tokenize(field):
+                    weights[token] += weight
+            chunks.append({
+                'product_id': product['id'], 'product_name': product['name'],
+                'category': product['category_name'], 'material': product.get('material') or '',
+                'style': product.get('style') or '', 'description': product.get('description') or '',
+                'tokens': weights,
+            })
+        frequency = Counter(token for chunk in chunks for token in chunk['tokens'])
+        self.idf = {token: 1 + math.log((len(chunks) + 1) / (count + 1)) for token, count in frequency.items()}
+        self.knowledge_base = chunks
+        self._source_signature = self._catalog_signature(products)
+
+    @_synchronized
+    def _refresh_if_catalog_changed(self):
+        products = get_published_rag_catalog()
+        signature = self._catalog_signature(products)
+        if signature != self._source_signature:
+            self._rebuild_from_products(products)
+            return True
+        return False
 
     @_synchronized
     def sync_knowledge_base(self):
@@ -44,43 +83,18 @@ class RAGEngine:
         Bước 1: Ingestion & Chunking
         Đồng bộ dữ liệu sản phẩm mới nhất từ CSDL SQL vào bộ nhớ Knowledge Base của RAG.
         """
-        products = get_all_products()
-        chunks = []
-        for p in products:
-            variant_str = ", ".join([f"{v['color']} (Size {v['size']}: còn {v['stock_quantity']} cái)" for v in p['variants']])
-            price = selling_price(p)
-            weights = Counter()
-            for field, weight in ((p['name'], 3), (p['category_name'], 2), (p['material'], 1.5),
-                                  (p['style'], 1.5), (p['size_guide'], 1.2), (p['description'], 1)):
-                for token in self._tokenize(field):
-                    weights[token] += weight
-            content = (
-                f"Sản phẩm: {p['name']}.\n"
-                f"Danh mục: {p['category_name']}.\n"
-                f"Giá bán: {price:,.0f} VNĐ (Giá gốc: {p['price']:,.0f} VNĐ).\n"
-                f"Chất liệu: {p['material']}.\n"
-                f"Phong cách & Dịp mặc: {p['style']}.\n"
-                f"Bảng tư vấn size (Chiều cao & Cân nặng): {p['size_guide']}.\n"
-                f"Mô tả chi tiết: {p['description']}.\n"
-                f"Tồn kho các biến thể hiện tại: {variant_str}."
-            )
-            chunks.append({
-                'product_id': p['id'],
-                'product_name': p['name'],
-                'category': p['category_name'],
-                'price': price,
-                'image_url': p['image_url'],
-                'material': p['material'],
-                'style': p['style'],
-                'size_guide': p['size_guide'],
-                'variants': p['variants'],
-                'content': content,
-                'tokens': weights
-            })
-        frequency = Counter(token for chunk in chunks for token in chunk["tokens"])
-        self.idf = {token: 1 + math.log((len(chunks) + 1) / (count + 1)) for token, count in frequency.items()}
-        self.knowledge_base = chunks
-        return len(chunks)
+        products = get_published_rag_catalog()
+        self._rebuild_from_products(products)
+        return len(self.knowledge_base)
+
+    @staticmethod
+    def _load_live_products(product_ids):
+        """Load volatile facts only after lexical candidate retrieval."""
+        wanted = set(product_ids)
+        return {
+            product['id']: product for product in get_all_products()
+            if product['id'] in wanted
+        }
 
     @staticmethod
     def _tokenize(text):
@@ -107,6 +121,7 @@ class RAGEngine:
 
     @_synchronized
     def retrieve(self, query, top_k=3, *, in_stock_only=True):
+        self._refresh_if_catalog_changed()
         constraints = query_constraints(query)
         clean_query = catalog_query(query)
         query_tokens = self._tokenize(clean_query)
@@ -139,22 +154,6 @@ class RAGEngine:
                 prefixes = {"áo": ("ao",), "quần": ("quan",), "đầm & váy": ("dam", "vay")}
                 if not category.startswith(prefixes[category_hint]):
                     continue
-            budget = constraints["max_price"]
-            if budget is not None and doc["price"] > budget:
-                continue
-
-            sizes = [constraints["size"]] if constraints["size"] else []
-            if has_measurements:
-                fits = matching_sizes(doc.get("size_guide"), height, weight)
-                sizes = [size for size in fits if not sizes or size in sizes]
-                if not sizes:
-                    continue
-            variants = matching_variants(doc["variants"], sizes, constraints["color"])
-            if in_stock_only:
-                variants = [variant for variant in variants if variant["stock_quantity"] > 0]
-            if not variants:
-                continue
-
             matched_tokens = list(query_tokens)
             for group in groups:
                 if len(group) < 2:
@@ -166,11 +165,40 @@ class RAGEngine:
                     matched_tokens = [word for word in matched_tokens if word not in original] + best
             similarity = self._compute_cosine_similarity(matched_tokens, doc["tokens"])
             if similarity >= MIN_COSINE_CLARIFY_SCORE:
-                score = similarity + (0.05 if has_measurements else 0) + min(len(variants), 5) * 0.005
                 scored.append({
-                    **doc, "similarity_score": similarity, "rank_score": score,
-                    "variants": variants, "fit_sizes": list(dict.fromkeys(normalize_size(v["size"]) for v in variants)) if has_measurements else [],
+                    **doc, "similarity_score": similarity, "rank_score": similarity,
                 })
+
+        # Retrieval has identified lexical candidates. Read price, inventory,
+        # color, size guide, image and publication state from SQLite now.
+        live_products = self._load_live_products([doc['product_id'] for doc in scored])
+        filtered = []
+        for doc in scored:
+            live = live_products.get(doc['product_id'])
+            if live is None:  # deleted or hidden after the text-index lookup
+                continue
+            price = selling_price(live)
+            if constraints['max_price'] is not None and price > constraints['max_price']:
+                continue
+            sizes = [constraints['size']] if constraints['size'] else []
+            if has_measurements:
+                fits = matching_sizes(live.get('size_guide'), height, weight)
+                sizes = [size for size in fits if not sizes or size in sizes]
+                if not sizes:
+                    continue
+            variants = matching_variants(live['variants'], sizes, constraints['color'])
+            if in_stock_only:
+                variants = [variant for variant in variants if variant['stock_quantity'] > 0]
+            if not variants:
+                continue
+            doc.update({
+                'price': price, 'image_url': live.get('image_url'),
+                'size_guide': live.get('size_guide'), 'variants': variants,
+                'fit_sizes': list(dict.fromkeys(normalize_size(v['size']) for v in variants)) if has_measurements else [],
+                'rank_score': doc['similarity_score'] + (0.05 if has_measurements else 0) + min(len(variants), 5) * 0.005,
+            })
+            filtered.append(doc)
+        scored = filtered
 
         scored.sort(key=lambda doc: doc["rank_score"], reverse=True)
         qualified = [doc for doc in scored if doc["similarity_score"] >= MIN_COSINE_MATCH_SCORE]

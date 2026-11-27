@@ -25,6 +25,21 @@ from services.rag_rules import (
 PRODUCT_MATCH_THRESHOLD = 0.6
 PRODUCT_CLARIFY_THRESHOLD = 0.4
 
+OCCASION_GROUPS = {
+    "công sở": ("cong so", "van phong", "di lam"),
+    "dự tiệc": ("du tiec", "tiec nhe", "su kien", "da hoi"),
+    "du lịch": ("du lich", "di phuot", "di choi xa", "di bien"),
+    "hằng ngày": ("hang ngay", "dao pho", "di choi"),
+}
+
+
+def _occasion_terms(occasion):
+    folded = fold(occasion)
+    for name, aliases in OCCASION_GROUPS.items():
+        if folded == fold(name) or folded in aliases:
+            return aliases
+    return (folded,) if folded else ()
+
 
 def _norm(text: Any) -> str:
     return unicodedata.normalize("NFC", str(text or "")).lower().strip()
@@ -39,7 +54,7 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
                 limit: int, in_stock_only: bool,
                 gender_hint: Optional[str] = None,
                 cat_hint: Optional[str] = None, size: str = "", color: str = "",
-                full_results: bool = False, fabrics=()) -> List[Dict[str, Any]]:
+                full_results: bool = False, fabrics=(), occasion: str = "") -> List[Dict[str, Any]]:
     params: List[Any] = []
     term_groups = [
         [fold(term) for term in group if fold(term)]
@@ -123,6 +138,12 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
     for fabric in fabrics:
         sql += " AND has_fabric(p.material, ?)"
         params.append(fabric)
+    occasion_terms = _occasion_terms(occasion)
+    if occasion_terms:
+        sql += " AND (" + " OR ".join(
+            "instr(fold_vn(p.style), ?) > 0" for _ in occasion_terms
+        ) + ")"
+        params.extend(occasion_terms)
     if size or color:
         sql += " AND EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id"
         if in_stock_only:
@@ -198,9 +219,11 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
 def db_search_products(category: str = "", keyword: str = "", max_price: float = 0.0,
                        limit: int = 4, in_stock_only: bool = True, size: str = "",
                        color: str = "", height_cm: Optional[float] = None,
-                       weight_kg: Optional[float] = None, material: str = "") -> Dict[str, Any]:
+                       weight_kg: Optional[float] = None, material: str = "",
+                       occasion: str = "") -> Dict[str, Any]:
     """Tìm sản phẩm thời trang. category: loại đồ (vd 'áo nam', 'quần nam', 'đầm nữ', 'áo khoác').
-    keyword: phong cách / dịp / chất liệu (vd 'thể thao', 'công sở', 'linen'). max_price: giá tối đa VNĐ (0 = không giới hạn).
+    keyword: phong cách / dịp / chất liệu (vd 'thể thao', 'công sở', 'linen'). occasion: dịp mặc phải khớp style trong catalog.
+    max_price: giá tối đa VNĐ (0 = không giới hạn).
     size, color: biến thể yêu cầu. height_cm, weight_kg: số đo. material: chất liệu khách yêu cầu.
     Trả về OK, CLARIFY, NO_MATCH hoặc OUT_OF_STOCK theo dữ liệu."""
     conn = get_db_connection()
@@ -238,10 +261,10 @@ def db_search_products(category: str = "", keyword: str = "", max_price: float =
             """):
                 variants_by_product[variant["product_id"]].append(variant)
 
-        def search(stock_only):
+        def search(stock_only, occasion_filter=occasion):
             rows = _run_search(
                 conn, category, term_groups, max_price, limit, stock_only,
-                gender_hint, cat_hint, **search_options
+                gender_hint, cat_hint, occasion=occasion_filter, **search_options
             )
             results = []
             for row in rows:
@@ -269,7 +292,22 @@ def db_search_products(category: str = "", keyword: str = "", max_price: float =
         matches = [
             row for row in rows
             if row["relevance"] >= PRODUCT_MATCH_THRESHOLD
-        ][:min(max(int(limit or 3), 1), 3)]
+        ][:min(max(int(limit or 3), 1), 5)]
+
+        if not matches and occasion:
+            nearest_rows = search(in_stock_only, occasion_filter="")
+            nearest_matches = [
+                row for row in nearest_rows
+                if row["relevance"] >= PRODUCT_MATCH_THRESHOLD
+            ][:min(max(int(limit or 3), 1), 5)]
+            if nearest_matches:
+                return {
+                    "status": "NEAR_MATCH", "found": True,
+                    "count": len(nearest_matches), "score": max(row["relevance"] for row in nearest_matches),
+                    "occasion_match": False,
+                    "instruction": "Không có mẫu khớp chính xác dịp mặc; nói rõ đây là lựa chọn gần nhất.",
+                    "products": nearest_matches,
+                }
 
         if matches:
             return {
@@ -501,17 +539,14 @@ def db_lookup_order_for_customer(order_code: str, customer_user_id: Optional[int
             WHERE oi.order_id = ?
         """, (order["id"],)).fetchall()
         history = conn.execute("""
-            SELECT old_status, new_status, changed_at, note
+            SELECT old_status, new_status, changed_at
             FROM order_status_history WHERE order_id = ? ORDER BY id ASC
         """, (order["id"],)).fetchall()
-        name = order["customer_name"] or ""
         return {
             "found": True,
             "order_code": order["order_code"],
             "status": order["status"],
             "total_amount": order["total_amount"],
-            # Che bớt tên khách để tránh lộ thông tin khi chỉ cần mã đơn
-            "customer_name": (name[:1] + "***" + name[-1:]) if len(name) > 2 else name,
             "items": [dict(it) for it in items],
             "timeline": [dict(h) for h in history],
         }

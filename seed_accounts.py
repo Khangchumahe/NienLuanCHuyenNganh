@@ -4,7 +4,8 @@ import os
 
 from dotenv import load_dotenv
 
-load_dotenv()
+if os.environ.get('APP_ENV', '').lower() not in {'test', 'testing', 'eval', 'evaluation'}:
+    load_dotenv()
 
 from database.db import ensure_schema, get_user_by_email, _create_user_with_role
 

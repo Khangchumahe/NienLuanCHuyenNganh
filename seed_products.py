@@ -315,8 +315,10 @@ def seed_catalog(db_path, write_index_html=True,
 
 
 def main(argv=None):
+    if os.environ.get('APP_ENV', '').lower() in {'test', 'testing', 'eval', 'evaluation'} and not os.environ.get('AURA_DB_PATH'):
+        raise SystemExit('Từ chối seed trong chế độ test/eval: hãy truyền AURA_DB_PATH trỏ tới DB tạm.')
     parser = argparse.ArgumentParser(description='Thêm catalog mẫu vào SQLite.')
-    parser.add_argument('--db', default=str(ROOT / 'database/store.db'))
+    parser.add_argument('--db', default=os.environ.get('AURA_DB_PATH', str(ROOT / 'database/store.db')))
     parser.add_argument('--no-html', action='store_true', help='Không cập nhật templates/index.html.')
     parser.add_argument('--refresh', action='store_true', help='Cập nhật mô tả/style/size guide của aura-demo-* hiện có.')
     args = parser.parse_args(argv)
