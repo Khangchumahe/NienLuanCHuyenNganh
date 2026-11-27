@@ -4,6 +4,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('static/js/app.js', 'utf8');
 const portalSource = fs.readFileSync('templates/customer_portal.html', 'utf8');
+const stylistSource = fs.readFileSync('static/js/stylist-chat.js', 'utf8');
 const escapeFunction = source.match(/function escapeHtml\(text\)\s*\{[\s\S]*?\n\}/)?.[0];
 const imageFunction = source.match(/function safeImageUrl\(url\)\s*\{[\s\S]*?\n\}/)?.[0];
 const numberFunction = source.match(/function safeNumber\(value\)\s*\{[\s\S]*?\n\}/)?.[0];
@@ -36,4 +37,8 @@ assert.match(portalSource, /safeNumber\(product\.price\)/, 'product price is num
 assert.match(portalSource, /safeNumber\(variant\.stock_quantity\)/, 'variant stock is numeric-safe');
 assert.match(portalSource, /safeNumber\(item\.quantity\)/, 'order quantity is numeric-safe');
 assert.match(portalSource, /money\(safeNumber\(item\.subtotal\)\)/, 'order subtotal is numeric-safe');
+assert.match(stylistSource, /trace\.gemini\?\.status/, 'RAG trace shows Gemini status');
+assert.match(stylistSource, /trace\.parameters/, 'RAG trace shows extracted parameters');
+assert.match(stylistSource, /fit_sizes/, 'RAG trace shows retrieved fit sizes');
+assert.match(stylistSource, /location\.assign\('\/products\/' \+ product\.id\)/, 'product card opens detail route');
 console.log('Frontend XSS smoke checks passed.');

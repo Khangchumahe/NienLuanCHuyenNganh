@@ -59,7 +59,8 @@ def test_chat_patterns_have_stable_local_intent_outcome_and_products(
     trace = result["rag_trace"]
     assert trace["intent"] == intent
     assert trace.get("outcome") == outcome
-    assert trace["generation_mode"] == "template"
+    assert trace["generation_mode"] == "template_fallback"
+    assert trace["gemini"]["status"] == "unavailable"
     assert [product["id"] for product in result["recommended_products"]] == product_ids
 
 

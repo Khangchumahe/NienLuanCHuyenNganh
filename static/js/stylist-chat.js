@@ -10,7 +10,7 @@ const traceModal = document.getElementById('ragTraceModal');
 const traceButton = document.getElementById('btnOpenRagTraceHeader');
 const productId = Number(document.body.dataset.productId) || null;
 const key = 'aura.stylist.chat.v1';
-const state = { turns: [], recentIds: [], trace: null, open: false };
+const state = { turns: [], recentIds: [], profile: {}, trace: null, open: false };
 let pending = false;
 
 try {
@@ -19,6 +19,7 @@ try {
     state.turns = saved.turns.filter(turn => turn && ['user', 'assistant'].includes(turn.role) &&
       typeof turn.content === 'string').slice(-24);
     state.recentIds = Array.isArray(saved.recentIds) ? saved.recentIds.slice(0, 3) : [];
+    state.profile = saved.profile && typeof saved.profile === 'object' ? saved.profile : {};
     state.trace = saved.trace;
     state.open = saved.open === true;
   }
@@ -70,7 +71,7 @@ async function send() {
   input.disabled = true;
   document.getElementById('btnSendChat').disabled = true;
   input.value = '';
-  const conversation = state.turns.slice(-12).map(({role, content}) => ({role, content}));
+  const conversation = state.turns.slice(-10).map(({role, content}) => ({role, content}));
   const safeMessage = /(?:\d[ -]?){13,19}/.test(message) && /(?:thẻ|card)/i.test(message)
     ? '[Đã ẩn thông tin thẻ]' : message;
   record({ role: 'user', content: safeMessage, time: Date.now(), private: /\bORD-[A-Z0-9-]+\b/i.test(message) });
@@ -80,12 +81,14 @@ async function send() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
       body: JSON.stringify({ message, conversation_history: conversation,
-        recent_product_ids: state.recentIds, product_id: productId })
+        recent_product_ids: state.recentIds, product_id: productId,
+        customer_profile: state.profile })
     });
     const result = await readChatResult(response, loading);
     if (!result.success) throw new Error(result.error || 'Chưa thể kiểm tra dữ liệu cửa hàng.');
     const { answer, recommended_products: products, rag_trace: trace } = result.data;
     state.trace = trace;
+    state.profile = result.data.customer_profile || state.profile;
     if (products?.length) {
       state.recentIds = products.slice(0, 3).map(product => product.id);
     } else if (['PRODUCT_SEARCH', 'OUTFIT'].includes(trace?.intent)) {
@@ -271,6 +274,15 @@ function renderRagTraceModal(trace) {
       <div style="font-size: 12px; margin-bottom: 6px;">
         <strong>Chế độ tạo câu trả lời:</strong> ${escapeHtml(trace.generation_mode || 'template')}
       </div>
+      <div style="font-size: 12px; margin-bottom: 6px;">
+        <strong>Gemini:</strong> ${escapeHtml(trace.gemini?.status || 'chưa rõ')} ·
+        ${escapeHtml(trace.gemini?.message || 'Không có trạng thái Gemini trong trace')}
+        ${trace.gemini?.latency_ms != null ? `· ${escapeHtml(trace.gemini.latency_ms)} ms` : ''}
+      </div>
+      <div style="font-size: 12px; margin-bottom: 6px;">
+        <strong>Tham số đã trích:</strong>
+        <span class="rag-code-block">${escapeHtml(JSON.stringify(trace.parameters || {}, null, 2))}</span>
+      </div>
       <div style="font-size: 12px; color: var(--slate-600);">
         <strong>Từ khóa bóc tách (Query Tokens):</strong>
         ${trace.query_tokens.map(t => `<span style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px; margin-right: 4px;">${escapeHtml(t)}</span>`).join('')}
@@ -294,6 +306,9 @@ function renderRagTraceModal(trace) {
           </div>
           ${Array.isArray(c.available_colors) && c.available_colors.length
             ? `<div style="color: var(--slate-600); margin-top: 4px;">Màu còn hàng: ${escapeHtml(c.available_colors.join(', '))}</div>`
+            : ''}
+          ${Array.isArray(c.fit_sizes) && c.fit_sizes.length
+            ? `<div style="color: var(--slate-600); margin-top: 4px;">Size phù hợp: ${escapeHtml(c.fit_sizes.join(', '))}</div>`
             : ''}
           <div style="color: var(--slate-600); margin-top: 4px;">${escapeHtml(c.snippet)}</div>
         </div>

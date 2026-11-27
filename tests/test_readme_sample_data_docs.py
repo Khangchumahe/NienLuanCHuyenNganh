@@ -11,6 +11,5 @@ def test_readme_documents_database_demo_catalog_and_account_creation():
     assert "chỉ có sản phẩm gốc" in readme
     assert "python seed_products.py" in readme
     assert "--db" in readme and "--no-html" in readme and "--refresh" in readme
-    assert "python create_admin.py" in readme
-    assert "python create_staff.py" in readme
-    assert "chức năng trùng nhau" in readme
+    assert "python seed_accounts.py" in readme
+    assert "CLI duy nhất" in readme

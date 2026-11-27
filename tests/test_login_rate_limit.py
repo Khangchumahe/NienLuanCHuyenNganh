@@ -34,6 +34,7 @@ def test_sixth_failed_login_is_limited_and_window_expiry_allows_retry(monkeypatc
     assert limited.json == {
         "success": False,
         "error": "Bạn đăng nhập quá nhiều lần. Vui lòng thử lại sau.",
+        "error_code": "HTTP_429",
     }
     assert int(limited.headers["Retry-After"]) > 0
 
@@ -84,13 +85,14 @@ def test_successful_login_clears_failure_counters(monkeypatch):
 
 
 @pytest.mark.parametrize("mode", ["same_ip", "same_email"])
-def test_login_limit_applies_by_ip_and_by_normalized_email(monkeypatch, mode):
+def test_login_limit_uses_pair_and_high_ip_ceiling(monkeypatch, mode):
     import app as app_module
 
     monkeypatch.setattr(app_module, "_login_rate_now", lambda: 3000.0, raising=False)
     app_module, client = _app_client(monkeypatch, lambda email, password: None)
 
-    for attempt in range(5):
+    attempts = 5 if mode == "same_email" else 100
+    for attempt in range(attempts):
         email = f"user{attempt}@example.test" if mode == "same_ip" else "Shared@Example.test"
         address = "198.51.100.7" if mode == "same_ip" else f"198.51.100.{attempt + 1}"
         response = client.post(
@@ -107,7 +109,7 @@ def test_login_limit_applies_by_ip_and_by_normalized_email(monkeypatch, mode):
         json={"email": email, "password": "wrong"},
         environ_base={"REMOTE_ADDR": address},
     )
-    assert limited.status_code == 429
+    assert limited.status_code == (401 if mode == "same_email" else 429)
 
 
 def test_wrong_email_and_wrong_password_use_the_same_message(monkeypatch):

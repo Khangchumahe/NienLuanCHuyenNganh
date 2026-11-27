@@ -1,0 +1,55 @@
+# Chạy bộ đánh giá
+
+## 1. Cài evaluator trong môi trường riêng
+
+PowerShell:
+
+    python -m venv .venv-eval
+    .\.venv-eval\Scripts\Activate.ps1
+    $env:APP_ENV = 'evaluation'
+    $env:AURA_DB_PATH = Join-Path $env:TEMP 'aura-eval-marker.sqlite'
+    pip install -r evaluation/requirements-eval.txt
+    python evaluation/selfcheck.py
+
+Linux/macOS:
+
+    python -m venv .venv-eval
+    . .venv-eval/bin/activate
+    export APP_ENV=evaluation
+    export AURA_DB_PATH=/tmp/aura-eval-marker.sqlite
+    pip install -r evaluation/requirements-eval.txt
+    python evaluation/selfcheck.py
+
+Mỗi script tự tạo DB seed riêng trong thư mục tạm. AURA_DB_PATH phải được truyền rõ ràng làm chốt an toàn; không đặt biến này thành database/store.db. Selfcheck liệt kê phiên bản thực tế và API thiếu/lệch.
+
+## 2. Kiểm tra không gọi judge
+
+    python evaluation/run_generation_eval.py --offline --judge off
+    python evaluation/run_generation_eval.py --dry-run --judge gemini
+    python evaluation/run_retrieval_eval.py --golden-set evaluation/data/retrieval_set.jsonl
+
+Dry-run chỉ đếm metric-evaluation invocations và ước tính token; đây không phải số request provider được bảo đảm. Offline dùng rules và không tạo judge call. Retrieval chạy local.
+
+## 3. Đánh giá thật theo từng đợt
+
+Chỉ nhóm tự chạy sau khi duyệt golden set, xác minh model/quota và chủ động cấp ngân sách. Ví dụ mỗi đợt 10 mẫu:
+
+    python evaluation/run_generation_eval.py --mode auto --judge gemini --sample 10 --max-llm-calls 90 --rpm 5
+
+Tiếp tục checkpoint sau khi 429/hết quota:
+
+    python evaluation/run_generation_eval.py --mode auto --judge gemini --sample 10 --max-llm-calls 90 --rpm 5 --resume
+
+Hoặc dùng Ollama local bằng --judge ollama; đặt EVAL_OLLAMA_MODEL trước khi chạy. Script ghi trạng thái dừng vì hạn mức, checkpoint từng mẫu và chỉ bỏ mẫu đó khỏi danh sách hoàn tất khi resume. Kết quả mỗi đợt ghi command, ngày, model, pin package, hash set/seed, N, latency và token proxy. Không ghi giá trị API key.
+
+## 4. Gộp kết quả nhiều đợt
+
+Không cộng mẫu trùng. Gộp theo id, kiểm tra golden_set_sha256, seed_catalog_hash, cấu hình/model và judge giống nhau; giữ metadata riêng từng đợt. Nếu hash/config khác, báo riêng từng cohort. Script chưa tự gộp nhiều kết quả; nhóm có thể dùng bảng tính/Notebook và giữ nguồn từng hàng.
+
+## 5. Kiểm soát
+
+- Tuyệt đối không dùng DB thật; script chỉ dùng DB seed tạm.
+- Không đặt key trong command line, file kết quả hoặc notebook; truyền qua biến môi trường ở máy nhóm.
+- Đọc evaluation/pricing.yaml và quota/model chính thức trước khi chạy Gemini.
+- Khi dừng vì quota, đợi quota hồi phục hoặc giảm sample/call cap/RPM rồi chạy --resume.
+- Đánh giá tiếng Việt và kết quả judge vẫn cần người trong nhóm rà thủ công.

@@ -1,0 +1,7 @@
+# Isolated evaluation environment; do not install in runtime requirements.txt.
+ragas==0.2.15
+llama-index-core==0.12.52
+langchain-google-genai==2.1.12
+langchain-ollama==0.3.6
+llama-index-llms-google-genai==0.2.2
+llama-index-llms-ollama==0.6.2

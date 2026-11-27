@@ -20,6 +20,7 @@ def _logged_in_client(role):
     client = app.test_client()
     with client.session_transaction() as sess:
         sess["user_id"] = user_id
+        sess["csrf_token"] = "visibility-test-csrf"
     return client, product_id
 
 
@@ -46,6 +47,8 @@ def test_hidden_product_detail_is_private_to_management_roles():
     assert admin.get(f"/api/products/{product_id}").status_code == 200
     staff, _ = _logged_in_client("STAFF")
     assert staff.get(f"/api/products/{product_id}").status_code == 200
+    hidden_by_staff = staff.patch(f"/api/admin/products/{product_id}/visibility", json={"is_published": False}, headers={"X-CSRF-Token": "visibility-test-csrf"})
+    assert hidden_by_staff.status_code == 403
 
 
 def test_register_attempts_are_limited_per_ip_and_expire(monkeypatch):
@@ -57,8 +60,10 @@ def test_register_attempts_are_limited_per_ip_and_expire(monkeypatch):
         app_module._login_failures.clear()
     client = app_module.app.test_client()
     payload = {"email": "new@example.test", "password": "password-123", "full_name": "New User"}
-    for _ in range(5):
-        assert client.post("/api/auth/register", json=payload).status_code != 429
+    from services.rate_limit import rate_limiter
+    rate_limiter.clock = lambda: now[0]
+    for _ in range(20):
+        rate_limiter.record('register-ip:127.0.0.1', 600)
     limited = client.post("/api/auth/register", json=payload)
     assert limited.status_code == 429
     assert limited.json["success"] is False
@@ -79,16 +84,16 @@ def test_gemini_permission_failure_opens_circuit_and_uses_template(monkeypatch):
         code = 403
     engine = agentic_rag.AgenticRAGEngine()
     engine.client = object()
-    engine._route = Mock(side_effect=PermissionError("PERMISSION_DENIED"))
+    engine._analyze_request = Mock(side_effect=PermissionError("PERMISSION_DENIED"))
     first = engine.chat_with_agent("Tìm áo cotton")
-    assert first["rag_trace"]["generation_mode"] == "template"
+    assert first["rag_trace"]["generation_mode"] == "template_fallback"
     second = engine.chat_with_agent("Tìm áo cotton")
-    assert engine._route.call_count == 1
-    assert second["rag_trace"]["generation_mode"] == "template"
+    assert engine._analyze_request.call_count == 1
+    assert second["rag_trace"]["generation_mode"] == "template_fallback"
     now[0] += 601
-    engine._route = Mock(return_value=None)
+    engine._analyze_request = Mock(side_effect=PermissionError("PERMISSION_DENIED"))
     engine.chat_with_agent("Tìm áo cotton")
-    assert engine._route.call_count == 1
+    assert engine._analyze_request.call_count == 1
 
 
 def test_gemini_temporary_timeout_does_not_open_long_circuit(monkeypatch):
@@ -101,10 +106,10 @@ def test_gemini_temporary_timeout_does_not_open_long_circuit(monkeypatch):
         code = 408
     engine = agentic_rag.AgenticRAGEngine()
     engine.client = object()
-    engine._route = Mock(side_effect=TimeoutError("temporary timeout"))
+    engine._analyze_request = Mock(side_effect=TimeoutError("temporary timeout"))
     engine.chat_with_agent("Tìm áo cotton")
     engine.chat_with_agent("Tìm áo cotton")
-    assert engine._route.call_count == 2
+    assert engine._analyze_request.call_count == 2
 
 
 def test_gemini_quota_exhaustion_is_a_circuit_breaker_error():

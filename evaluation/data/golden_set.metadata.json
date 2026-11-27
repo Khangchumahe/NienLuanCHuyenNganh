@@ -1,0 +1,10 @@
+{
+  "generated_by": "Codex",
+  "reviewed": false,
+  "reviewed_by": null,
+  "sample_count": 100,
+  "random_seed": 0,
+  "seed_catalog_hash": "24ee9834c945a7e8afe98924c529c4e2400bb67f3f82aa64a6df31c9e1492a53",
+  "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+  "label_source": "SQL queries against seed_products.seed_catalog; no product IDs authored by hand"
+}

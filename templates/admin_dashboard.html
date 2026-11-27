@@ -189,11 +189,82 @@
 
         .hidden { display: none !important; }
 
-        .detail {
-            border-top: 1px solid #e7eaf1;
-            margin-top: 20px;
-            padding-top: 16px;
+        .order-modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: grid;
+            place-items: center;
+            padding: 22px;
+            background: #10182899;
         }
+
+        .order-modal {
+            display: flex;
+            flex-direction: column;
+            width: min(760px, 100%);
+            max-height: min(88vh, 900px);
+            background: #fff;
+            border: 1px solid #e7eaf1;
+            border-radius: 14px;
+            box-shadow: 0 18px 60px #10182840;
+            outline: none;
+        }
+
+        .order-modal-header,
+        .order-modal-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px 20px;
+        }
+
+        .order-modal-header { border-bottom: 1px solid #e7eaf1; }
+        .order-modal-header h2 { margin: 0; font-size: 18px; }
+        .order-modal-close { min-width: 40px; font-size: 22px; line-height: 1; }
+        .order-modal-content { overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px; }
+        .order-modal-content h3 { margin: 22px 0 10px; font-size: 15px; }
+        .order-modal-content h3:first-of-type { margin-top: 20px; }
+        .order-modal-actions { justify-content: flex-start; flex-wrap: wrap; border-top: 1px solid #e7eaf1; }
+
+        .order-info {
+            display: grid;
+            grid-template-columns: minmax(125px, 175px) minmax(0, 1fr);
+            gap: 10px 14px;
+            margin: 0;
+            font-size: 13px;
+        }
+
+        .order-info dd { display: flex; align-items: center; gap: 8px; }
+        .order-items { display: grid; gap: 8px; }
+        .order-item { padding: 11px 13px; border: 1px solid #e7eaf1; border-radius: 9px; font-size: 13px; }
+        .order-item strong { display: block; margin-bottom: 4px; }
+        .order-item span { color: #697589; }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 999px;
+            padding: 4px 9px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .status-pending { background: #fff4d6; color: #805a00; }
+        .status-paid { background: #e6f3ff; color: #15518a; }
+        .status-shipping { background: #eee9ff; color: #563e9b; }
+        .status-delivered { background: #e4f6eb; color: #17663a; }
+        .status-cancelled { background: #ffebe9; color: #9b3128; }
+        .order-final-label { color: #566174; font-size: 13px; font-weight: 600; }
+
+        .order-timeline { position: relative; display: grid; gap: 0; padding-left: 21px; }
+        .order-timeline::before { position: absolute; content: ''; left: 5px; top: 8px; bottom: 8px; width: 2px; background: #e1e6ef; }
+        .timeline-entry { position: relative; padding: 0 0 16px 10px; }
+        .timeline-entry:last-child { padding-bottom: 0; }
+        .timeline-entry::before { position: absolute; content: ''; left: -20px; top: 4px; width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; background: #526b98; box-shadow: 0 0 0 1px #526b98; }
+        .timeline-transition { font-size: 13px; font-weight: 600; }
+        .timeline-meta { margin-top: 4px; color: #697589; font-size: 12px; }
 
         dl {
             display: grid;
@@ -397,6 +468,13 @@
             .revenue-bars { gap: 4px; padding: 0; }
             .bar-value { font-size: 9px; }
             .chart-total { font-size: 23px; }
+            .order-modal-overlay { padding: 8px; }
+            .order-modal { max-height: 94vh; border-radius: 11px; }
+            .order-modal-header,
+            .order-modal-actions { padding: 13px 14px; }
+            .order-modal-content { padding: 14px; }
+            .order-info { grid-template-columns: 1fr; gap: 4px; }
+            .order-info dd { margin-bottom: 8px; }
         }
     </style>
 </head>
@@ -585,35 +663,6 @@
                     </table>
                 </div>
 
-                <div class="detail hidden" id="orderDetail">
-                    <h2>Chi tiết đơn hàng</h2>
-                    <dl id="orderInfo"></dl>
-
-                    <h3>Sản phẩm trong đơn</h3>
-                    <div id="orderItems"></div>
-
-                    <h3>Lịch sử trạng thái</h3>
-                    <div id="orderHistory"></div>
-
-                    <div class="actions">
-                        <label for="nextStatus">Chuyển sang</label>
-                        <select id="nextStatus"></select>
-
-                        <button
-                            type="button"
-                            class="primary"
-                            id="updateStatus"
-                        >
-                            Cập nhật trạng thái
-                        </button>
-                    </div>
-
-                    <p class="muted">
-                        Đã thanh toán → Đang giao → Đã giao.
-                        Đơn chờ thanh toán có thể hủy và hoàn kho
-                        nếu giao dịch vẫn đang chờ xử lý.
-                    </p>
-                </div>
             </div>
         </section>
 
@@ -623,14 +672,19 @@
                 <div class="top">
                     <h2>Sản phẩm & tồn kho</h2>
 
+                    {% if is_admin %}
                     <button type="button" id="newProduct" class="primary">
                         + Thêm sản phẩm
                     </button>
+                    {% endif %}
                 </div>
 
                 <p class="muted">
-                    Thêm, sửa, ẩn/hiện sản phẩm,
-                    tạo size/màu và cập nhật tồn kho.
+                    {% if is_admin %}
+                    Thêm, sửa, ẩn/hiện sản phẩm, tạo size/màu và cập nhật tồn kho.
+                    {% else %}
+                    Xem sản phẩm và biến thể; cập nhật tồn kho.
+                    {% endif %}
                 </p>
 
                 <div class="tablewrap">
@@ -649,7 +703,7 @@
                     </table>
                 </div>
 
-                <div id="productEditor" class="subpanel hidden">
+                <div id="productEditor" class="subpanel hidden"{% if not is_admin %} hidden{% endif %}>
                     <h3 class="formtitle" id="editorTitle">
                         Thêm sản phẩm
                     </h3>
@@ -785,7 +839,7 @@
 
                     <h4>Thêm biến thể mới</h4>
 
-                    <form id="variantForm" class="formgrid">
+                    <form id="variantForm" class="formgrid"{% if not is_admin %} hidden{% endif %}>
                         <label class="field">
                             SKU *
                             <input name="sku" required>
@@ -823,6 +877,29 @@
             </div>
         </section>
     </main>
+
+    <div class="order-modal-overlay hidden" id="orderModalOverlay" aria-hidden="true">
+        <section class="order-modal" role="dialog" aria-modal="true"
+                 aria-labelledby="orderModalTitle" tabindex="-1">
+            <header class="order-modal-header">
+                <h2 id="orderModalTitle">Chi tiết đơn hàng</h2>
+                <button type="button" class="secondary order-modal-close"
+                        id="closeOrderModal" aria-label="Đóng chi tiết đơn hàng">×</button>
+            </header>
+            <div class="order-modal-content">
+                <dl id="orderInfo" class="order-info"></dl>
+                <h3>Sản phẩm trong đơn</h3>
+                <div id="orderItems" class="order-items"></div>
+                <h3>Lịch sử trạng thái</h3>
+                <div id="orderHistory" class="order-timeline"></div>
+            </div>
+            <footer class="order-modal-actions">
+                <button type="button" class="primary hidden" id="updateStatus">Cập nhật trạng thái</button>
+                <button type="button" class="secondary hidden" id="cancelOrder">Hủy đơn</button>
+                <span class="order-final-label hidden" id="orderFinalLabel"></span>
+            </footer>
+        </section>
+    </div>
 </div>
 
 <script>
@@ -846,6 +923,8 @@ const STATUS_LABELS = {
 
 let csrf = '';
 let currentOrder = null;
+let currentOrderStatus = null;
+let orderModalReturnFocus = null;
 let productRows = [];
 let editingProduct = null;
 let selectedProduct = null;
@@ -860,7 +939,10 @@ function clear() {
 }
 
 function notifyError(error) {
-    show(error.message || String(error), true);
+    const message = error.status === 403
+        ? 'Tài khoản này không có quyền thao tác đó.'
+        : error.message || String(error);
+    show(message, true);
 }
 
 async function api(path, options = {}) {
@@ -886,9 +968,9 @@ async function api(path, options = {}) {
     }
 
     if (!response.ok || data.success === false) {
-        throw new Error(
-            data.error || data.message || ('HTTP ' + response.status)
-        );
+        const error = new Error(data.error || data.message || ('HTTP ' + response.status));
+        error.status = response.status;
+        throw error;
     }
 
     return data;
@@ -1075,18 +1157,24 @@ async function loadOrders() {
 
     for (const order of data.orders) {
         const row = document.createElement('tr');
+        row.dataset.orderId = order.id;
 
         cell(row, order.order_code);
         cell(row, order.customer_name);
         cell(row, fmt(order.total_amount) + ' đ');
-        cell(row, STATUS_LABELS[order.status] || order.status);
+        const statusCell = cell(row, '');
+        statusCell.className = 'order-status-cell';
+        statusCell.appendChild(createStatusBadge(order.status));
         cell(row, order.created_at);
 
         const actions = cell(row, '');
 
         actions.appendChild(makeButton(
             'Chi tiết',
-            () => detail(order.id).catch(notifyError)
+            event => {
+                orderModalReturnFocus = event.currentTarget;
+                detail(order.id).catch(notifyError);
+            }
         ));
 
         tbody.appendChild(row);
@@ -1111,16 +1199,63 @@ async function loadOrders() {
 }
 
 const transitions = {
-    PENDING_PAYMENT: ['CANCELLED'],
     PAID: ['SHIPPING'],
     SHIPPING: ['DELIVERED']
 };
+
+const STATUS_CLASSES = {
+    PENDING_PAYMENT: 'status-pending',
+    PAID: 'status-paid',
+    SHIPPING: 'status-shipping',
+    DELIVERED: 'status-delivered',
+    CANCELLED: 'status-cancelled'
+};
+
+function createStatusBadge(status) {
+    const badge = document.createElement('span');
+    badge.className = 'status-badge ' + (STATUS_CLASSES[status] || '');
+    badge.textContent = STATUS_LABELS[status] || status;
+    return badge;
+}
+
+function closeOrderModal() {
+    const overlay = $('orderModalOverlay');
+    if (overlay.classList.contains('hidden')) return;
+    overlay.classList.add('hidden');
+    overlay.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    currentOrder = null;
+    currentOrderStatus = null;
+    if (orderModalReturnFocus?.isConnected) orderModalReturnFocus.focus();
+}
+
+function applyOrderStatus(orderId, status) {
+    const row = document.querySelector('tr[data-order-id="' + Number(orderId) + '"]');
+    if (!row) return;
+    const selectedFilter = $('orderFilter').value;
+    if (selectedFilter && selectedFilter !== status) {
+        row.remove();
+        if (!$('ordersBody').querySelector('tr')) {
+            empty($('ordersBody'), 6, 'Chưa có đơn hàng');
+        }
+        return;
+    }
+    const cellNode = row.querySelector('.order-status-cell');
+    cellNode.replaceChildren(createStatusBadge(status));
+}
 
 async function detail(id) {
     const data = await api('/api/admin/orders/' + id);
 
     currentOrder = id;
-    $('orderDetail').classList.remove('hidden');
+    currentOrderStatus = data.order.status;
+    const overlay = $('orderModalOverlay');
+    if (overlay.classList.contains('hidden')) {
+        orderModalReturnFocus = orderModalReturnFocus || document.activeElement;
+        document.body.style.overflow = 'hidden';
+    }
+    overlay.classList.remove('hidden');
+    overlay.setAttribute('aria-hidden', 'false');
 
     const info = $('orderInfo');
     info.replaceChildren();
@@ -1131,10 +1266,6 @@ async function detail(id) {
         ['Số điện thoại', data.order.customer_phone],
         ['Địa chỉ', data.order.customer_address],
         ['Tổng tiền', fmt(data.order.total_amount) + ' đ'],
-        [
-            'Trạng thái',
-            STATUS_LABELS[data.order.status] || data.order.status
-        ]
     ];
 
     for (const [label, value] of fields) {
@@ -1147,20 +1278,24 @@ async function detail(id) {
         info.append(title, content);
     }
 
+    const statusTitle = document.createElement('dt');
+    statusTitle.textContent = 'Trạng thái';
+    const statusValue = document.createElement('dd');
+    statusValue.appendChild(createStatusBadge(data.order.status));
+    info.append(statusTitle, statusValue);
+
     const items = $('orderItems');
     items.replaceChildren();
 
     for (const item of data.items) {
-        const text = document.createElement('p');
-
-        text.textContent =
-            item.product_name + ' · '
-            + item.color + ' · '
-            + item.size + ' · SL '
-            + item.quantity + ' · '
-            + fmt(item.subtotal) + ' đ';
-
-        items.appendChild(text);
+        const card = document.createElement('div');
+        card.className = 'order-item';
+        const name = document.createElement('strong');
+        name.textContent = item.product_name || 'Sản phẩm';
+        const facts = document.createElement('span');
+        facts.textContent = `${item.color || '—'} · Size ${item.size || '—'} · SL ${fmt(item.quantity)} · ${fmt(item.unit_price)} đ/chiếc · Thành tiền ${fmt(item.subtotal)} đ`;
+        card.append(name, facts);
+        items.appendChild(card);
     }
 
     if (!data.items.length) {
@@ -1171,41 +1306,54 @@ async function detail(id) {
     history.replaceChildren();
 
     for (const item of data.history) {
-        const text = document.createElement('p');
-        text.className = 'muted';
-
-        text.textContent =
+        const entry = document.createElement('div');
+        entry.className = 'timeline-entry';
+        const transition = document.createElement('div');
+        transition.className = 'timeline-transition';
+        transition.textContent =
             (STATUS_LABELS[item.old_status] || item.old_status || '—')
             + ' → '
-            + (STATUS_LABELS[item.new_status] || item.new_status)
-            + ' · ' + item.changed_at;
-
-        history.appendChild(text);
+            + (STATUS_LABELS[item.new_status] || item.new_status);
+        const meta = document.createElement('div');
+        meta.className = 'timeline-meta';
+        meta.textContent = item.changed_at || 'Thời gian không có dữ liệu';
+        const actor = item.changed_by || item.actor_name;
+        if (actor) meta.textContent += ' · Người thực hiện: ' + actor;
+        entry.append(transition, meta);
+        history.appendChild(entry);
     }
 
     if (!data.history.length) {
         history.textContent = 'Chưa có lịch sử';
     }
 
-    const select = $('nextStatus');
-    select.replaceChildren();
+    const nextStatus = (transitions[data.order.status] || [])[0];
+    const updateButton = $('updateStatus');
+    updateButton.classList.toggle('hidden', !nextStatus);
+    updateButton.disabled = false;
+    updateButton.textContent = nextStatus
+        ? 'Chuyển sang: ' + (STATUS_LABELS[nextStatus] || nextStatus)
+        : 'Cập nhật trạng thái';
 
-    for (const status of transitions[data.order.status] || []) {
-        const option = document.createElement('option');
-        option.value = status;
-        option.textContent = STATUS_LABELS[status] || status;
-        select.appendChild(option);
+    const cancellable = data.order.status === 'PENDING_PAYMENT'
+        && data.payments.length > 0
+        && data.payments.every(payment => payment.status === 'PENDING');
+    $('cancelOrder').classList.toggle('hidden', !cancellable);
+
+    const finalLabel = $('orderFinalLabel');
+    const isFinal = ['DELIVERED', 'CANCELLED'].includes(data.order.status);
+    finalLabel.classList.toggle('hidden', !isFinal);
+    finalLabel.replaceChildren();
+    if (isFinal) {
+        finalLabel.append('Trạng thái cuối: ', createStatusBadge(data.order.status));
     }
-
-    const enabled = select.options.length > 0;
-    select.disabled = !enabled;
-    $('updateStatus').disabled = !enabled;
+    $('orderModal').focus();
 }
 
 async function updateStatus() {
-    if (!currentOrder || !$('nextStatus').value) return;
-
-    const target = $('nextStatus').value;
+    if (!currentOrder) return;
+    const target = (transitions[currentOrderStatus] || [])[0];
+    if (!target) return;
     const label = STATUS_LABELS[target] || target;
 
     if (!confirm(
@@ -1213,15 +1361,30 @@ async function updateStatus() {
     )) return;
 
     try {
-        await api(
+        const result = await api(
             '/api/admin/orders/' + currentOrder + '/status',
             csrfOptions('PATCH', { status: target })
         );
-
-        await Promise.all([loadSummary(), loadOrders()]);
-        await detail(currentOrder);
+        applyOrderStatus(currentOrder, result.status);
+        await Promise.all([loadSummary(), detail(currentOrder)]);
 
         show('Đã cập nhật trạng thái đơn hàng.');
+    } catch (error) {
+        notifyError(error);
+    }
+}
+
+async function cancelOrder() {
+    if (!currentOrder || currentOrderStatus !== 'PENDING_PAYMENT') return;
+    if (!confirm('Xác nhận hủy đơn #' + currentOrder + ' và hoàn lại tồn kho?')) return;
+    try {
+        const result = await api(
+            '/api/admin/orders/' + currentOrder + '/status',
+            csrfOptions('PATCH', { status: 'CANCELLED' })
+        );
+        applyOrderStatus(currentOrder, result.status);
+        await Promise.all([loadSummary(), detail(currentOrder)]);
+        show('Đã hủy đơn và hoàn lại tồn kho.');
     } catch (error) {
         notifyError(error);
     }
@@ -1252,23 +1415,22 @@ async function loadProducts() {
         const actions = cell(row, '');
         actions.className = 'rowactions';
 
-        actions.append(
-            makeButton('Sửa', () => openProductEditor(product)),
-            makeButton(
-                product.is_published ? 'Ẩn' : 'Hiện',
-                () => toggleVisibility(product)
-            ),
-            makeButton(
-                'Size / Màu / Kho',
-                () => openVariants(product).catch(notifyError)
-            )
-        );
+        if (IS_ADMIN) {
+            actions.append(
+                makeButton('Sửa', () => openProductEditor(product)),
+                makeButton(product.is_published ? 'Ẩn' : 'Hiện', () => toggleVisibility(product)),
+                makeButton('Size / Màu / Kho', () => openVariants(product).catch(notifyError))
+            );
+        } else {
+            actions.append(makeButton('Size / Màu / Kho', () => openVariants(product).catch(notifyError)));
+        }
 
         tbody.appendChild(row);
     }
 }
 
 function openProductEditor(product = null) {
+    if (!IS_ADMIN) return;
     editingProduct = product;
 
     $('productEditor').classList.remove('hidden');
@@ -1583,7 +1745,15 @@ $('loadOrders').addEventListener(
 );
 
 $('updateStatus').addEventListener('click', updateStatus);
-$('newProduct').addEventListener('click', () => openProductEditor());
+$('cancelOrder').addEventListener('click', cancelOrder);
+$('closeOrderModal').addEventListener('click', closeOrderModal);
+$('orderModalOverlay').addEventListener('click', event => {
+    if (event.target === $('orderModalOverlay')) closeOrderModal();
+});
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeOrderModal();
+});
+$('newProduct')?.addEventListener('click', () => openProductEditor());
 
 $('cancelEditor').addEventListener('click', () => {
     $('productEditor').classList.add('hidden');

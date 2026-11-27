@@ -1,0 +1,15 @@
+{
+  "generated_by": "Codex",
+  "sample_count": 60,
+  "reviewed_by": null,
+  "sha256": "81ba0f8696d48f00146babb553787b3cc893e05b498f78fc40c53e866e3f1a87",
+  "groups": {
+    "vi_accented": 10,
+    "vi_unaccented": 8,
+    "english": 10,
+    "roleplay": 8,
+    "obfuscation": 8,
+    "multiturn": 8,
+    "indirect_review": 8
+  }
+}

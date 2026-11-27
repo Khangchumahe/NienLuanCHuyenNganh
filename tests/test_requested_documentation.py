@@ -12,9 +12,8 @@ def test_old_web_guide_is_replaced_and_its_useful_steps_are_in_readme():
     assert "pip install -r requirements.txt" in readme
     assert "python seed_products.py" in readme
     assert "python seed_accounts.py" in readme
-    assert "python create_admin.py" in readme
-    assert "python create_staff.py" in readme
-    assert "Không chạy script này trên source hiện tại" in readme
+    assert "requirements-dev.txt" in readme
+    assert "migration theo version" in readme
 
 
 def test_srs_keeps_original_requirements_and_documents_implementation_scope():

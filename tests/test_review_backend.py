@@ -43,9 +43,13 @@ def test_webhook_cancelled_is_idempotent_and_restores_stock_once():
     second = db.sp_process_payment_webhook(
         order["transaction_code"], "CANCELLED", customer_user_id=user_id
     )
+    conflicting = db.sp_process_payment_webhook(
+        order["transaction_code"], "FAILED", customer_user_id=user_id
+    )
 
     assert first["success"]
     assert second["success"] and second["duplicate"] is True
+    assert not conflicting['success'] and conflicting['error_code'] == 'CONFLICTING_STATUS'
     assert _stock() == starting_stock
     assert after_order == starting_stock - 1
 
@@ -70,8 +74,8 @@ def test_successful_payment_cannot_be_cancelled_by_later_callback():
     finally:
         conn.close()
     assert paid["new_status"] == "PAID"
-    assert cancelled["success"] and cancelled["duplicate"] is True
-    assert cancelled["new_status"] == "PAID"
+    assert cancelled["success"] is False
+    assert cancelled["error_code"] == "CONFLICTING_STATUS"
     assert order_status == "PAID"
 
 
@@ -134,7 +138,7 @@ def test_simultaneous_checkout_cannot_oversell_single_unit():
     assert _stock() == 0
 
 
-def test_old_pending_order_is_cancelled_and_inventory_is_restored_lazily():
+def test_reading_products_does_not_expire_old_pending_orders():
     user_id = _user_id()
     before = _stock()
     order = _order(user_id)
@@ -151,7 +155,7 @@ def test_old_pending_order_is_cancelled_and_inventory_is_restored_lazily():
 
     db.get_all_products()
     db.get_all_products()
-    assert _stock() == before
+    assert _stock() == before - 1
     conn = db.get_db_connection()
     try:
         statuses = conn.execute(
@@ -160,7 +164,7 @@ def test_old_pending_order_is_cancelled_and_inventory_is_restored_lazily():
         ).fetchone()
     finally:
         conn.close()
-    assert tuple(statuses) == ("CANCELLED", "CANCELLED")
+    assert tuple(statuses) == ("PENDING_PAYMENT", "PENDING")
 
 
 def test_admin_stats_and_rag_sync_require_existing_admin_role():
@@ -291,7 +295,7 @@ def test_chat_limit_and_http_errors_use_consistent_json(monkeypatch):
     assert long_message.status_code == 400
     assert long_message.is_json
     assert long_message.get_json() == {
-        "success": False, "error": "Tin nhắn tối đa 500 ký tự"
+        "success": False, "error": "Tin nhắn tối đa 500 ký tự", "error_code": "HTTP_400"
     }
 
     missing = client.get("/not-a-real-page")
@@ -318,7 +322,7 @@ def test_chat_limit_and_http_errors_use_consistent_json(monkeypatch):
     assert failed.is_json
     assert "private exception details" not in failed.get_data(as_text=True)
     assert failed.get_json() == {
-        "success": False, "error": "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau."
+        "success": False, "error": "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.", "error_code": "INTERNAL_ERROR"
     }
 
 
@@ -399,7 +403,7 @@ def test_chat_rate_limit_returns_429_on_request_21_and_resets_after_window(monke
 
     now = [100.0]
     monkeypatch.setattr(app_module, "monotonic", lambda: now[0])
-    app_module._chat_requests.clear()
+    app_module.rate_limiter.entries.clear()
     monkeypatch.setattr(app_module.agentic_ai, "chat_with_agent", lambda *args: {"answer": "ok"})
     client = app_module.app.test_client()
     ip = "198.51.100.71"
@@ -419,19 +423,18 @@ def test_chat_rate_limit_returns_429_on_request_21_and_resets_after_window(monke
 
 
 def test_chat_rate_limiter_removes_every_expired_ip(monkeypatch):
-    from collections import OrderedDict
     import app as app_module
 
-    app_module._chat_requests.clear()
-    app_module._chat_requests.update(OrderedDict([
-        ("active-ip", (300.0, 1)),
-        ("expired-ip", (100.0, 1)),
-    ]))
+    app_module.rate_limiter.entries.clear()
+    app_module.rate_limiter.entries.update([
+        ("chat:active-ip", (300.0, 1)),
+        ("chat:expired-ip", (100.0, 1)),
+    ])
     monkeypatch.setattr(app_module, "monotonic", lambda: 200.0)
 
     assert app_module._chat_rate_allowed("new-ip")
-    assert "expired-ip" not in app_module._chat_requests
-    assert app_module._chat_requests["active-ip"] == (300.0, 1)
+    assert "chat:expired-ip" not in app_module.rate_limiter.entries
+    assert app_module.rate_limiter.entries["chat:active-ip"] == (300.0, 1)
 
 
 @pytest.mark.parametrize("value", [None, "0", "false", "True", ""])

@@ -1,0 +1,99 @@
+openapi: 3.0.3
+info:
+  title: AURA FASHION API
+  version: 1.0.0
+  description: Flask/SQLite API. Payment endpoints model sandbox flows and do not contact payment providers.
+servers:
+  - url: http://127.0.0.1:5000
+paths:
+  /api/health:
+    get:
+      summary: Health status
+      responses:
+        '200': { description: Service is running }
+  /api/categories:
+    get:
+      summary: List active categories
+      responses:
+        '200': { description: Category list }
+  /api/products:
+    get:
+      summary: List products; optionally paginate with page and page_size (maximum 100)
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: page_size, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { in: query, name: category_id, schema: { type: integer } }
+        - { in: query, name: search, schema: { type: string } }
+      responses:
+        '200': { description: Product list }
+        '400': { description: Invalid pagination }
+  /api/auth/login:
+    post:
+      summary: Log in and receive a CSRF token
+      responses:
+        '200': { description: Authenticated; response includes csrf_token }
+        '401': { description: Invalid credentials }
+        '429': { description: Rate limited }
+  /api/auth/me:
+    get:
+      summary: Get current user and CSRF token
+      responses:
+        '200': { description: Current session }
+        '401': { description: Not authenticated }
+  /api/orders/checkout:
+    post:
+      summary: Create an order
+      description: Requires CUSTOMER session and X-CSRF-Token.
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Order created }
+        '400': { description: Invalid checkout data }
+        '409': { description: Out of stock or pending order limit }
+  /api/payment/simulate-callback:
+    post:
+      summary: Development-only simulated client callback
+      description: Requires CUSTOMER session, CSRF, and a valid integer-VND checksum. Disabled unless APP_ENV=development or ALLOW_PAYMENT_SIMULATION=1.
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Callback accepted }
+        '403': { description: Simulation disabled or checksum invalid }
+        '409': { description: Conflicting transaction status }
+  /api/payment/zalopay/webhook:
+    post:
+      summary: Simulated server callback, authenticated by Key2 MAC
+      responses:
+        '200': { description: Callback accepted }
+        '403': { description: Invalid MAC }
+        '409': { description: Conflicting transaction status }
+  /api/customer/orders/{order_id}/cancel:
+    post:
+      summary: Cancel the signed-in customer's pending order
+      parameters:
+        - { in: path, name: order_id, required: true, schema: { type: integer } }
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Order cancelled and stock restored }
+        '403': { description: Not the order owner }
+        '409': { description: Order is no longer pending }
+components:
+  schemas:
+    ApiResponse:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
+        data: { type: object, additionalProperties: true }
+        error: { type: string }
+        error_code: { type: string }
+        message: { type: string, description: Legacy-compatible field retained where existing clients expect it }

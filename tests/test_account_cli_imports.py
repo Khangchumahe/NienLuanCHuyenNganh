@@ -16,8 +16,7 @@ def unexpected_prompt(*args, **kwargs):
 
 builtins.input = unexpected_prompt
 getpass.getpass = unexpected_prompt
-import create_admin
-import create_staff
+import seed_accounts
 '''
     result = subprocess.run(
         [sys.executable, "-c", script],

@@ -28,6 +28,7 @@ NienLuan_origin/
 ├── database/
 │   ├── schema.sql           # Schema SQLite, index và triggers
 │   ├── db.py                # ensure_schema, seed data, CRUD và transaction helpers
+│   └── migrations/           # Migration SQLite chạy theo version
 │   └── store.db             # Tự tạo khi chạy, không được Git theo dõi
 ├── services/
 │   ├── rag_engine.py        # Lexical TF-IDF-style weighting, cosine, bộ lọc và trace
@@ -41,8 +42,6 @@ NienLuan_origin/
 ├── customer_migrate.py      # Tạo bảng liên kết đơn hàng customer
 ├── seed_products.py         # Nạp catalog demo 150 sản phẩm
 ├── seed_accounts.py         # CLI tạo tài khoản demo từ biến môi trường
-├── create_admin.py          # CLI tạo tài khoản ADMIN tương tác
-├── create_staff.py          # CLI tạo tài khoản STAFF tương tác
 ├── config/store_policies.json # Cấu hình chính sách cửa hàng
 ├── docs/                    # Ghi chú rà soát
 ├── tests/                   # Pytest và frontend smoke test
@@ -51,7 +50,6 @@ NienLuan_origin/
 │   ├── img/                 # Ảnh placeholder
 │   └── js/                  # app.js và stylist-chat.js
 ├── templates/               # Storefront, customer, product detail và chat
-├── Zalopaysandbox/          # JavaScript giao diện sandbox
 ├── app.py                   # Máy chủ Flask Backend (RESTful API & Webhooks)
 ├── pytest.ini               # pytest chỉ thu thập tests/
 ├── requirements.txt         # Danh sách thư viện Python cần thiết
@@ -123,9 +121,26 @@ Mở trình duyệt bất kỳ (Chrome, Edge, Firefox) và truy cập: **`http:/
 | `ZALOPAY_APP_ID` | Không | `1234` (giả); mặc định trong code là 2553 ở development và 0 ngoài development. |
 | `FLASK_DEBUG` | Không | `0`; chỉ chuỗi `1` bật debug. |
 | `FLASK_COOKIE_SECURE` | Không | `0`; đặt `1` khi chạy qua HTTPS. |
+| `FLASK_COOKIE_SAMESITE` | Không | `Lax`; dùng `None` cho frontend khác site (backend tự bật Secure). |
+| `CORS_ORIGINS` | Không | Origin cách nhau bằng dấu phẩy; development mặc định là `http://localhost:5173,http://127.0.0.1:5173`. |
+| `TRUST_PROXY` | Không | Mặc định `0`; đặt `1` chỉ sau reverse proxy tin cậy để Flask đọc IP forwarded. |
+| `ALLOW_PAYMENT_SIMULATION` | Không | Mặc định `0`; development tự bật mô phỏng. Không bật trong production. |
+| `MAX_PENDING_ORDERS_PER_USER` | Không | Mặc định `3` đơn đang chờ thanh toán. |
+| `DISABLE_ORDER_EXPIRY_SCHEDULER` | Không | Đặt `1` để tắt scheduler (ví dụ test). |
 | `AURA_DB_PATH` | Không | `C:\\tmp\\aura-demo.db`; mặc định là `database/store.db`. |
 | `GEMINI_API_KEY` | Không | `FAKE_GEMINI_KEY`; thiếu key thì dùng template cục bộ. |
-| `GEMINI_MODEL` | Không | `gemini-2.5-flash` (mặc định hiện tại). |
+| `GEMINI_MODEL` | Không | `gemini-3.5-flash-lite`; nhóm xác nhận model còn được cung cấp trước demo. |
+| `CHATBOT_ENABLED` | Không | `1`; đặt `0` để tắt khẩn cấp chatbot. |
+| `CHATBOT_MODE` | Không | `auto`; chọn `auto`, `rules` hoặc `llm`. Khi thiếu key/thư viện thì tự fallback rules. |
+| `CHATBOT_DAILY_CALL_LIMIT` | Không | `1000`; giới hạn gọi LLM toàn hệ thống/ngày. |
+| `CHATBOT_USER_DAILY_LIMIT` | Không | `30`; giới hạn mỗi tài khoản/ngày. |
+| `CHATBOT_ANON_DAILY_LIMIT` | Không | `5`; giới hạn mỗi khách ẩn danh/ngày, định danh IP được băm. |
+| `CHATBOT_TIMEOUT_MS` | Không | `8000`; timeout mỗi lượt gọi SDK. |
+| `CHATBOT_RETRY_ATTEMPTS` | Không | `2` lần retry tối đa, chỉ timeout/429/5xx; khoảng chờ có backoff+jitter. |
+| `CHATBOT_CIRCUIT_FAILURES`, `CHATBOT_CIRCUIT_SECONDS` | Không | `3`, `120`; số lỗi liên tiếp và thời gian mở circuit. |
+| `AURA_SKIP_AUTO_BACKUP` | Không | `0`; đặt `1` để bỏ backup migration (dành cho test/DB tạm). |
+| `EVAL_JUDGE` | Không | `off`; evaluator chỉ dùng khi nhóm chủ động chạy script đánh giá. |
+| `EVAL_GEMINI_MODEL`, `EVAL_OLLAMA_MODEL`, `EVAL_OLLAMA_BASE_URL`, `EVAL_EMBEDDING_MODEL` | Không | Để trống để chọn khi đánh giá; Ollama URL mặc định `http://localhost:11434`. |
 | `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | Không / chưa dùng trong luồng đang chạy | Ví dụ giả `FAKE_MOMO_PARTNER`, `FAKE_MOMO_ACCESS`, `FAKE_MOMO_SECRET`; code chỉ khai báo cấu hình, không gọi API MoMo. |
 | `AURA_SUPPORT_PHONE` | Không | `0900000000` (số minh họa). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_PHONE` | Không; cần email+mật khẩu nếu muốn seed ADMIN | `admin@example.test`; tự đặt mật khẩu mạnh, tối thiểu 8 ký tự. |
@@ -145,21 +160,30 @@ Script bỏ qua nhóm thiếu email hoặc mật khẩu, từ chối mật khẩ
 ### Kiểm thử
 
 ```bash
+pip install -r requirements-dev.txt
 python -m pytest -q
 node tests/frontend_xss_smoke.cjs
 ```
 
-`pytest.ini` giới hạn thu thập vào `tests/`; các script `test_*.py` ở thư mục gốc là script thử tay, không phải pytest suite.
+`pytest.ini` giới hạn thu thập vào `tests/`. Các script thử tay ở thư mục gốc, phụ thuộc server đang chạy/cookies ngoài repo, đã được gỡ; luồng chính được kiểm tra bằng test client trong `tests/`.
 
 ### Lưu ý khi nâng cấp cơ sở dữ liệu
 
-Khi mở một database cũ, ứng dụng tự áp dụng `database/schema.sql` qua `ensure_schema()` trong lúc khởi tạo; các câu lệnh `CREATE TABLE/INDEX IF NOT EXISTS` bổ sung đối tượng còn thiếu mà không xóa dữ liệu hiện có.
+Khi mở database cũ, ứng dụng tự sao lưu qua SQLite backup API trước migration; giữ tối đa 5 bản. Đặt `AURA_SKIP_AUTO_BACKUP=1` để tắt. Ứng dụng áp schema và migration theo version; nếu dữ liệu cũ vi phạm ràng buộc mới, migration dừng và chỉ rõ bản ghi cần xử lý.
+
+Giá và số tiền trong các cột SQLite cũ vẫn là `REAL` để tương thích dữ liệu; checkout chuyển giá sang số nguyên VND ở tầng ứng dụng trước khi tính tổng và ký checksum.
 
 Bảng `users` có thể chưa có tài khoản. Dùng mục **Tạo tài khoản demo** phía trên; trong repo không có mật khẩu mặc định. Quyền admin chỉ dành cho role `ADMIN`.
 
 ### Dữ liệu mẫu
 
 `database/store.db` không được Git theo dõi. Khi chạy app lần đầu, SQLite tự tạo file, áp dụng schema và chỉ có sản phẩm gốc. Việc này **không** tự nạp catalog demo 150 sản phẩm.
+
+### Đánh giá RAG và triển khai
+
+Hướng dẫn, phương pháp, kết quả hiện có và các phần chưa đo nằm trong [docs/EVALUATION.md](docs/EVALUATION.md), [docs/DEPLOYMENT_FEASIBILITY.md](docs/DEPLOYMENT_FEASIBILITY.md), [docs/VERIFICATION.md](docs/VERIFICATION.md) và [docs/API_AUTH_CSRF.md](docs/API_AUTH_CSRF.md). Gói evaluation được ghim riêng trong `evaluation/requirements-eval.txt`, không thuộc runtime. Xem mẫu lệnh offline/dry-run trong tài liệu; không chạy judge thật nếu chưa chủ động cấu hình khóa/mô hình và ngân sách.
+
+Để chạy production Docker: cấu hình `.env` an toàn, đặt `AURA_DB_PATH=/data/store.db`, rồi dùng `docker compose up --build`. SQLite cần volume bền; production cần HTTPS sau reverse proxy đáng tin cậy, `SECRET_KEY` bắt buộc và callback thanh toán mô phỏng tắt.
 
 Để nạp 150 sản phẩm demo (600 biến thể), hãy dừng Flask rồi chạy từ thư mục gốc:
 
@@ -180,11 +204,9 @@ Tạo tài khoản bằng một trong các cách sau:
 
 ```bash
 python seed_accounts.py
-python create_admin.py
-python create_staff.py
 ```
 
-`seed_accounts.py` đọc thông tin từ `.env`; hai script `create_admin.py` và `create_staff.py` hỏi thông tin tương tác trên terminal. Cả ba script có chức năng trùng nhau ở phần tạo tài khoản theo role; nhóm nên chọn một cách dùng nhất quán.
+`seed_accounts.py` là CLI duy nhất để tạo tài khoản demo theo role, đọc cấu hình từ `.env`.
 
 ---
 
@@ -200,7 +222,7 @@ python create_staff.py
 
 Checkout và thanh toán yêu cầu đăng nhập Customer. Tạo tài khoản bằng giao diện đăng ký hoặc cấu hình `CUSTOMER_*` rồi chạy `python seed_accounts.py`. Checkout tạo đơn `PENDING_PAYMENT`, trừ/giữ kho trong transaction SQLite, rồi mở giao diện mô phỏng.
 
-Mô phỏng tạo payload/MAC theo định dạng ZaloPay, nhưng **không gọi API ZaloPay hay ngân hàng thật**. Callback trong ứng dụng cần checksum hợp lệ. Simulator kiểm tra số thẻ mẫu, hạn, CVV (với thẻ tín dụng) và OTP; webhook xử lý idempotent. Đơn pending hết hạn sau 15 phút; app xử lý expiry khi các luồng liên quan gọi `expire_pending_orders()` (ví dụ checkout và các thao tác quản trị), không có tác vụ nền định kỳ.
+Mô phỏng tạo payload/MAC theo định dạng ZaloPay, nhưng **không gọi API ZaloPay hay ngân hàng thật**. Callback mô phỏng phía client chỉ bật trong development hoặc với `ALLOW_PAYMENT_SIMULATION=1`; callback server-to-server giả lập xác thực MAC Key2. Đơn pending hết hạn sau 15 phút bằng scheduler nền mỗi 60 giây và trước checkout.
 
 Thẻ và OTP mẫu trong `services/payment_service.py`:
 
@@ -235,15 +257,17 @@ Transaction tạo đơn dùng `BEGIN IMMEDIATE`/rollback trong Python. SQLite tr
 
 ### Xác thực và phân quyền
 
-Đăng nhập tại `POST /api/auth/login` xác minh email/mật khẩu rồi lưu `user_id` và CSRF token trong Flask session cookie được ký bằng `SECRET_KEY` (hoặc `FLASK_SECRET_KEY` làm fallback của Flask). Mật khẩu băm PBKDF2-HMAC-SHA256 với salt ngẫu nhiên và 600.000 iterations. Role trong DB là `ADMIN`, `STAFF`, `CUSTOMER`; đăng ký `POST /api/auth/register` chỉ tạo `CUSTOMER`. Login giới hạn 5 lần sai/5 phút theo IP và email; register giới hạn 5 lần/10 phút theo IP, trả 429 cùng `Retry-After` khi vượt ngưỡng. Bộ đếm lưu trong bộ nhớ một tiến trình. `GET /api/auth/me` và `POST /api/auth/logout` cần đăng nhập; logout cần thêm CSRF. Checkout và các route xử lý thanh toán (`POST /api/orders/checkout`, `/api/payment/process-card`, `/api/payment/simulate-callback`) cần session `CUSTOMER` và CSRF. Các route dashboard thống kê chỉ dành ADMIN; route quản lý sản phẩm/biến thể/đơn hàng và đồng bộ RAG dùng `require_management` cho ADMIN/STAFF; route ghi còn cần CSRF. Danh mục và chat (`/api/products`, `/api/ai/chat`) đọc công khai. Không dùng JWT/OAuth.
+Đăng nhập tại `POST /api/auth/login` xác minh email/mật khẩu rồi lưu session cookie và CSRF token. Mật khẩu dùng PBKDF2-HMAC-SHA256 với salt và 600.000 iterations. Role là `ADMIN`, `STAFF`, `CUSTOMER`; đăng ký chỉ tạo `CUSTOMER`. Login khóa theo cặp IP/email: 5 lần sai/5 phút; IP riêng có ngưỡng 100. Register chỉ đếm thất bại, giới hạn 20/10 phút/IP. Bộ đếm trong bộ nhớ một tiến trình. STAFF có thể xem/sửa tồn kho, xem biến thể và xử lý đơn; ADMIN được thêm/sửa giá/xóa/ẩn sản phẩm và quản lý tài khoản. Thay đổi ghi vào `admin_audit_logs`. Các API ghi cần CSRF.
+
+Đăng ký email trùng vẫn trả lỗi cụ thể để giữ UX; điều này cho phép nhận biết email đã đăng ký và là đánh đổi có chủ ý.
+
+API cho React được mô tả tại [`docs/openapi.yaml`](docs/openapi.yaml). JSON giữ các field cũ đồng thời cung cấp `success`, `data` hoặc `error`/`error_code`. Lấy CSRF token từ `/api/auth/login` hoặc `/api/auth/me` rồi gửi qua `X-CSRF-Token` cho request ghi.
 
 ### Giới hạn đã biết
 
-- Sau checkout/thanh toán thành công, app đồng bộ lại toàn bộ Knowledge Base RAG từ SQLite; phù hợp demo nhỏ nhưng có thể tăng độ trễ khi catalog lớn.
-- Rate limit chat là 20 request/phút/IP, lưu trong bộ nhớ của một tiến trình; không chia sẻ giữa nhiều worker.
-- Rate limit login/register cũng lưu trong bộ nhớ một tiến trình; review không yêu cầu người dùng đã mua hàng.
-- Bảng `product_reviews` và `product_favorites` được tạo bởi `product_social.py` lúc đăng ký các route khi import ứng dụng.
-- `staff.py` là script migration một lần cho bản code cũ, có sao lưu và sửa nhiều file; phần dựng SQL migration users có nối chuỗi. Không chạy script này trên source hiện tại; `ensure_schema()`/`database/db.py` đã quản lý schema và role.
+- RAG chỉ đồng bộ nền khi tồn kho đổi; bộ đếm chat/login/register lưu theo tiến trình, nên triển khai nhiều worker cần Redis.
+- Bảng `product_reviews` và `product_favorites` nằm trong `database/schema.sql`.
+- HTML/CSS/JS nội tuyến của `product_social.py` chưa được tách vì route trang sản phẩm đang dùng template string lớn; thay đổi an toàn cần kiểm tra giao diện riêng.
 - Gemini cần API key hợp lệ và billing/quota khả dụng; nếu thiếu key, lỗi quyền hoặc quota, chatbot dùng chế độ dự phòng template.
 - `static/js/app.js` chưa được tách thành ES modules.
 - Chưa kiểm tra đầy đủ mọi viewport, thao tác bàn phím và focus accessibility.
@@ -280,3 +304,7 @@ Trước demo, cấu hình `.env`, chạy `python seed_accounts.py`, rồi khở
 
 ---
 *Chúc nhóm hoàn thành xuất sắc đồ án Niên luận chuyên ngành Kỹ thuật Phần mềm!* 🎓
+
+### Đánh giá RAG, retry và deploy
+
+Hướng dẫn evaluator ngoại vi (cài riêng, selfcheck, offline/dry-run, resume) nằm tại [`evaluation/README.md`](evaluation/README.md). Kết quả và giới hạn hiện tại: [`docs/EVALUATION.md`](docs/EVALUATION.md), [`docs/VERIFICATION.md`](docs/VERIFICATION.md), [`docs/DEPLOYMENT_FEASIBILITY.md`](docs/DEPLOYMENT_FEASIBILITY.md).

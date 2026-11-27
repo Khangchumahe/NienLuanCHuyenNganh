@@ -1,0 +1,9 @@
+{
+  "generated_by": "Codex",
+  "reviewed": false,
+  "sample_count": 40,
+  "seed_catalog_hash": "24ee9834c945a7e8afe98924c529c4e2400bb67f3f82aa64a6df31c9e1492a53",
+  "retrieval_set_sha256": "e1b1f485a9985333bccb9931b8fa8c5614e4f64ba87df66123655f43d772782f",
+  "random_seed": 0,
+  "label_definition": "All SQL seed products satisfying hard filters; not a single hand-picked product"
+}
