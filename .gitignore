@@ -14,6 +14,7 @@ node_modules/
 # Local databases and SQLite sidecars
 database/store.db
 database/store.db-*
+database/*.bak-*
 
 # Generated backups
 backup_catalog_*/
@@ -25,3 +26,7 @@ backup_social_*/
 *.zip
 admin_cookies.txt
 cookies.txt
+database/*.bak-*
+evaluation/results/*.cache
+evaluation/results/*checkpoint*
+evaluation/results/judge_cache.json

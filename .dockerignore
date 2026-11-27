@@ -1,0 +1,12 @@
+.git
+.venv
+venv
+__pycache__
+.pytest_cache
+.env
+.env.*
+!.env.example
+database/store.db*
+*.bak-*
+evaluation/results
+node_modules
