@@ -1,10 +1,16 @@
 # Changelog
 
+## 2026-12-07 — Vòng U2.3: ghi dấu vết Relevancy và chuẩn bị pilot đa nhóm
+
+- U2.2 local xác nhận 509 passed, 26 subtests passed (145,75s), replay 4 passed (1,88s), CI 47767469508 PASS. Chẩn đoán cùng artifact SHA-256 28f006965cc7c9c0f51354804024c242ab8d38e6bb647a24e31435a5c5f483bf, Ollama qwen2.5:7b / bge-m3, timeout 300s, không gọi Gemini. Outfit-01 faithfulness 0.6 (gốc null/TimeoutError), 2 calls, 243,532s; relevancy 0.0 (gốc 0.0), 5 calls, 70,422s. 7 Ollama calls, không retry. Diagnostic riêng, không thay điểm smoke; timeout khác và judge signature khác.
+- Thêm observer opt-in --trace-relevancy cho replay: subclass metric ghi câu hỏi ngược, noncommittal, cosine từng câu/mean và score trả về từ superclass; không đổi thuật toán, không thêm provider call. Dùng hook nội bộ, cần xác minh trên RAGAS 0.2.15 thật; nếu API không tương thích thì báo lỗi, không thay điểm. Không mặc định bật trên generation. Thêm generator_model trong metadata generation. 5 test offline (4 observer + 1 replay), chờ CI.
+- Đề xuất pilot 9 mẫu theo round-robin (9 group) với timeout 300s, cap chung 140, --stop-on-gemini-quota, thư mục mới. Không coi pilot đại diện cohort 94; không chỉnh nhãn để tăng điểm, chưa kết luận judge chính xác. Frontend, production, artifact cũ giữ nguyên.
+
 ## 2026-12-07 — Vòng U2.2: phân tích smoke và chấm lại metric độc lập
 
 - Đọc artifact U1 do nhóm cung cấp. LLM: faithfulness 1.0 (N=1), relevancy 0.3925277904 (N=2), recall 0.75 (N=2), correctness 3.5/5 (N=2). Verified template: faithfulness 1.0 (N=2), relevancy 0.6427570594 (N=2), recall 0.5 (N=2), correctness 2.5/5 (N=2). Coverage 15/16 metric, 3/4 mẫu đủ 4 metric. Không gộp cohort hoặc so sánh A/B vì khác câu hỏi và N nhỏ.
 - Product_search-01 bị verifier thay do unsupported_price_amount, 2 sản phẩm nữ cotton giá đúng evidence nhưng reference chỉ một mẫu nam; không biết câu trước thay, cần rà reference/filter giới tính. Inventory-01 exact SKU tồn 13 đúng evidence/reference nhưng correctness 3/5. Size_advice-01 M đúng, giá đúng, câu giữ hàng cần rà chức năng. Outfit-01 tên/giá 3 quần khớp evidence, faithfulness null (TimeoutError), relevancy 0 thật, recall .5, correctness 4. Không tự sửa điểm hoặc nhãn.
-- Thêm replay_judge_metric.py: đọc câu trả lời/context/reference đã lưu, chấm đúng một metric bằng Ollama loopback, không sinh lại Gemini/không seed DB, output riêng chứa source hash, cấu hình, điểm gốc và điểm diagnostic. Không tự gộp kết quả. Thêm lựa chọn metric cho judge_one, mặc định vẫn 4 metric. 4 test offline, chờ CI. Chưa khẳng định timeout hay điểm 0 đã được khắc phục.
+- Thêm replay_judge_metric.py: đọc câu trả lời/context/reference đã lưu, chấm đúng một metric bằng Ollama loopback, không sinh lại Gemini/không seed DB, output riêng chứa source hash, cấu hình, điểm gốc và điểm diagnostic. Không tự gộp kết quả. Thêm lựa chọn metric cho judge_one, mặc định vẫn 4 metric. 4 test offline; xác nhận PASS ở U2.3. Chưa khẳng định timeout hay điểm 0 đã được khắc phục.
 
 ## 2026-12-07 — Vòng U2.1: smoke thật và dừng an toàn khi Gemini hết quota
 

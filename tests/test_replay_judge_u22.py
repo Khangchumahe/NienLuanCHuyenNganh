@@ -61,3 +61,25 @@ def test_replay_refuses_nonlocal_endpoint(source, tmp_path, monkeypatch):
     monkeypatch.setenv("EVAL_OLLAMA_BASE_URL", "https://example.com")
     with pytest.raises(ValueError, match="loopback"):
         replay.replay(source, "outfit-01", "faithfulness", tmp_path/"output.json")
+
+
+def test_replay_relevancy_trace_is_separate_and_opt_in(source, tmp_path, monkeypatch):
+    monkeypatch.setenv("EVAL_OLLAMA_MODEL", "fixture-judge")
+    monkeypatch.setenv("EVAL_EMBEDDING_MODEL", "fixture-embed")
+    monkeypatch.setenv("EVAL_OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    monkeypatch.setattr(replay.runner, "evaluation_source_signature", lambda: "source")
+    monkeypatch.setattr(replay, "provider_limits", lambda *a, **k: nullcontext())
+    monkeypatch.setattr(replay.runner, "make_judges", lambda kind: (None, None, None, kind))
+    def judge(row, *args, selected_metrics):
+        assert row["capture_relevancy_trace"] is True
+        assert selected_metrics == ["response_relevancy"]
+        row["judge_scores"]["response_relevancy"] = 0.0
+        row["relevancy_trace"] = {"noncommittal_flags": [1, 1, 1]}
+    monkeypatch.setattr(replay.runner, "judge_one", judge)
+    report = replay.replay(source, "outfit-01", "response_relevancy",
+                           tmp_path/"trace.json", trace_relevancy=True)
+    assert report["diagnostic_score"] == report["original_score"] == 0.0
+    assert report["relevancy_trace"]["noncommittal_flags"] == [1, 1, 1]
+    with pytest.raises(ValueError, match="requires response_relevancy"):
+        replay.replay(source, "outfit-01", "faithfulness", tmp_path/"invalid.json",
+                      trace_relevancy=True)

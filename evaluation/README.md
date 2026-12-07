@@ -119,3 +119,13 @@ Dùng .venv-eval, Ollama loopback và EVAL_OLLAMA_MODEL=qwen2.5:7b, EVAL_EMBEDDI
     python evaluation/replay_judge_metric.py --source evaluation/results/u1_smoke/generation_20261207_134034_036205.json --sample-id outfit-01 --metric faithfulness --output evaluation/results/u2_diagnostics/outfit_faithfulness.json --max-llm-calls 16 --rpm 10
 
 Chỉ chấm metric được chọn trên answer/context/reference lưu trước đó; báo original_score và diagnostic_score, hash nguồn và chữ ký/cấu hình mới. Không ghi đè output cũ hoặc tự trộn điểm mới vào bảng smoke. Có thể thử riêng response_relevancy với output khác; giá trị 0 là điểm đã đo, không phải missing. Không dùng diagnostic để chọn điểm cao nhất. Nếu đổi timeout/model/source, ghi rõ khác giao thức. Không sửa nhãn gốc.
+
+## 15. Dấu vết Relevancy và pilot đa nhóm (U2.3)
+
+Thêm --trace-relevancy khi replay response_relevancy, chọn output mới. Observer gọi nguyên metric RAGAS, ghi generated_questions, noncommittal_flags, all_noncommittal, cosine_similarities, cosine_mean, returned_score; không gọi thêm judge/embedding, không sửa kết quả. Hook nội bộ cần kiểm tra với bản pin; lỗi được báo riêng, không tự diễn giải 0 thành missing. Chỉ dùng dữ liệu thử nghiệm, không dùng log chứa thông tin riêng tư.
+
+Pilot 9 mẫu (mỗi group 1 mẫu), sau khi kiểm thử và đánh giá trace: .venv-eval, timeout 300, judge/embedding như U2.2, Gemini key hợp lệ, DB marker tạm. Dùng thư mục mới:
+
+    python evaluation/run_generation_eval.py --golden-set evaluation/results/cohort_t2/golden_unique.jsonl --mode auto --judge ollama --sample 9 --judge-verified-templates --stop-on-gemini-quota --max-llm-calls 140 --allow-partial --rpm 10 --results-dir evaluation/results/u3_pilot9 --dry-run
+
+Bỏ --dry-run khi chủ động chạy. Khi cần tiếp tục, giữ nguyên source/timeout/model/cohort và thư mục, thêm --resume. Cap 140 là chung Gemini/Ollama mỗi phiên, không bảo đảm đủ cho mọi metric; không tự đổi khóa để vượt quota. Đọc coverage, lỗi và source riêng; báo cáo pilot không phải held-out. Nếu muốn thay judge/timeout, dùng thư mục mới. Không gộp diagnostic vào smoke.

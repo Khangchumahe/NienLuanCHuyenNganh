@@ -57,12 +57,17 @@ def prepare_replay(source, sample_id, metric):
     return replay_row, report
 
 
-def replay(source, sample_id, metric, output, max_calls=16, rpm=10):
+def replay(source, sample_id, metric, output, max_calls=16, rpm=10, trace_relevancy=False):
     if output.exists():
         raise FileExistsError("Output already exists; choose a new diagnostic file.")
     if max_calls < 1 or rpm < 1:
         raise ValueError("max_calls and rpm must be positive.")
     row, report = prepare_replay(source, sample_id, metric)
+    if trace_relevancy:
+        if metric != "response_relevancy":
+            raise ValueError("--trace-relevancy requires response_relevancy.")
+        row["capture_relevancy_trace"] = True
+        report["relevancy_trace_requested"] = True
     model = runner.configured_judge_model("ollama")
     embedding = os.environ.get("EVAL_EMBEDDING_MODEL", "").strip()
     if not model or not embedding:
@@ -93,6 +98,8 @@ def replay(source, sample_id, metric, output, max_calls=16, rpm=10):
                   metric_error=(row.get("metric_errors") or {}).get(metric),
                   status="complete" if valid and "run_error_type" not in report else "incomplete",
                   provider_usage=budget.snapshot())
+    if trace_relevancy:
+        report["relevancy_trace"] = row.get("relevancy_trace", {})
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, ensure_ascii=False, indent=2, allow_nan=False)
@@ -108,10 +115,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--max-llm-calls", type=int, default=16)
     parser.add_argument("--rpm", type=int, default=10)
+    parser.add_argument("--trace-relevancy", action="store_true",
+                        help="Record generated questions, noncommittal flags and similarities for diagnostics.")
     args = parser.parse_args()
     try:
         report = replay(args.source, args.sample_id, args.metric, args.output,
-                        args.max_llm_calls, args.rpm)
+                        args.max_llm_calls, args.rpm, args.trace_relevancy)
     except (ValueError, OSError, KeyError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, ensure_ascii=False, indent=2))

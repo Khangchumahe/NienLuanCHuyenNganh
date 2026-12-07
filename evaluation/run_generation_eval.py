@@ -145,7 +145,11 @@ def judge_one(row,llm,embeddings,llama_llm,budget,*,selected_metrics=None):
     from ragas.run_config import RunConfig
     data=EvaluationDataset.from_list([{'user_input':row['question'],'response':row['response'],
         'retrieved_contexts':row['retrieved_contexts'],'reference':row['reference_answer']}])
-    ragas_metrics=[Faithfulness(llm=llm),ResponseRelevancy(llm=llm,embeddings=embeddings),
+    relevancy_class=ResponseRelevancy
+    if 'response_relevancy' in selected and row.get('capture_relevancy_trace'):
+        from evaluation.judge_diagnostics import trace_relevancy
+        relevancy_class=trace_relevancy(ResponseRelevancy, row.setdefault('relevancy_trace', {}))
+    ragas_metrics=[Faithfulness(llm=llm),relevancy_class(llm=llm,embeddings=embeddings),
         LLMContextRecall(llm=llm)]
     for name,metric in zip(METRICS,ragas_metrics):
         if name not in selected:
@@ -535,7 +539,7 @@ def main():
         'run_at_utc':datetime.now(timezone.utc).isoformat(),'python':sys.version.split()[0],'ragas':'0.2.15','llama-index-core':'0.12.52',
         'golden_set_sha256':golden_hash,'seed_catalog_hash':seed_hash,'sample_count':len(records),
         'retrieved_contexts_definition':'Product, stock, size, outfit, order or policy tool rows/results and RAG chunks that were actually provided/used for the answer. No phone, address, email, or full customer name is included.',
-        'judge':a.judge,'judge_model':judge_model,'metrics':metrics,'random_seed':0,'rpm':a.rpm,'estimate':estimate,
+        'judge':a.judge,'judge_model':judge_model,'generator_model':engine.model,'metrics':metrics,'random_seed':0,'rpm':a.rpm,'estimate':estimate,
         'average_tokens':{'input':avg_input,'output':avg_output},'stop_reason':stop_reason,
         'answer_sources':sources,'selected_sample_count':len(samples),'require_llm':a.require_llm,
         'judge_verified_templates':a.judge_verified_templates,
