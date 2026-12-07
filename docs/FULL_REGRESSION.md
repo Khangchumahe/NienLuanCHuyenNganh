@@ -40,3 +40,7 @@ Workflow Full Regression Suite chạy khi script tổng hợp/workflow thay đ�
 ## Baseline
 
 UI.6.3: 11/11 E2E Windows PASS, 0 runner errors, 36.110s tổng scenario; CI backend/frontend/browser PASS tại 872ff6e. Kết quả lịch sử được giữ nguyên. Runner tổng hợp mới cần CI xác nhận.
+
+### Fixture chữ ký webhook
+
+Runner dùng cùng khóa mô phỏng công khai như tests/conftest.py (`pytest-zalopay-key1`, `pytest-zalopay-key2`, `pytest-momo-secret`) để test HMAC độc lập đúng contract. Lần tổng hợp đầu 5/6 do khóa test lệch; không thay đổi validation chữ ký. CI mới cần xác nhận. Không yêu cầu local lặp lại ở từng commit.

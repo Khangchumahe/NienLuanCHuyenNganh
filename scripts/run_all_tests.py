@@ -42,14 +42,16 @@ def isolated_env(temp):
                    "AURA_LLM_DEBUG", "PYTEST_ADDOPTS", "PYTEST_PLUGINS", "WERKZEUG_RUN_MAIN",
                    "AURA_E2E", "AURA_E2E_BACKEND_PORT", "AURA_E2E_MARKER"}:
             env.pop(key, None)
+    # Match tests/conftest.py and the independently signed webhook regression.
+    # These are public synthetic fixtures, not production credentials.
     env.update(APP_ENV="test", AURA_DB_PATH=str(temp/"aura-pytest-marker.sqlite"),
                CHATBOT_MODE="rules", PYTHON_DOTENV_DISABLED="1", GEMINI_API_KEY="",
                GOOGLE_API_KEY="", GOOGLE_GENAI_USE_VERTEXAI="false",
                RAGAS_DO_NOT_TRACK="true", AURA_SKIP_AUTO_BACKUP="1",
                DISABLE_ORDER_EXPIRY_SCHEDULER="1", ALLOW_PAYMENT_SIMULATION="1",
                SECRET_KEY="full-suite-fixture-only", FLASK_SECRET_KEY="full-suite-fixture-only",
-               ZALOPAY_KEY1="suite-zalopay-fixture-1", ZALOPAY_KEY2="suite-zalopay-fixture-2",
-               MOMO_SECRET_KEY="suite-momo-fixture", FLASK_DEBUG="0",
+               ZALOPAY_KEY1="pytest-zalopay-key1", ZALOPAY_KEY2="pytest-zalopay-key2",
+               MOMO_SECRET_KEY="pytest-momo-secret", FLASK_DEBUG="0",
                PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
                TMPDIR=str(temp), TEMP=str(temp), TMP=str(temp))
     return env

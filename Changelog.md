@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — Full Regression Suite: sửa fixture HMAC trong runner
+
+- Local Windows report 20261207T145740-c9f6d06c: 5/6 stages PASS, backend 530 passed/1 failed/26 subtests passed (143.09s pytest; stage 147.672s); compile 128 Python PASS; Node 69/69 PASS; offline/dry-run PASS; E2E 11/11, 0 runner errors (64.906s gồm build). Giữ nguyên kết quả FAIL. CI tổng hợp 47847764071 cùng failure test_webhook_key2_mac_duplicate_and_paid_conflict (530 passed, 1 failed, 26 subtests); CI riêng 47847763923 và Browser E2E 47847763940 PASS.
+- Root cause: runner đặt suite-zalopay-fixture-2 trong env, conftest setdefault pytest-zalopay-key2 không ghi đè, test ký với pytest-zalopay-key2 nên backend đúng khi từ chối MAC 403. Đồng nhất fixture công khai key1/key2/MoMo trong runner với pytest; giữ cách ly env, không sửa code webhook, không đổi assertion hiện có, thêm 1 pytest regression cho env và DB/LLM isolation. Chờ CI mới (dự kiến 532 pytest + 26 subtests); không yêu cầu người dùng chạy lại local ngay, không đóng gate khi CI chưa PASS. Không sửa DB/evaluator/checkpoint hoặc merge.
+
 ## 2026-12-07 — UI.6.3 hoàn tất; hợp nhất kiểm thử tại mốc tích hợp
 
 - Windows E2E 11/11 PASS, 0 fail/runner errors tại 20261207T145111-27f9315d (36.110s tổng scenario); customer_favorites 4.469s. CI backend 47846302248, frontend 47846302204, browser 47846302333 tại 872ff6e đều PASS. Đóng UI.6.3, giữ kết quả lịch sử.
