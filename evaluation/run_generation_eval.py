@@ -467,9 +467,13 @@ def main():
     print(json.dumps({'metadata':meta,'json':str(jf),'csv':str(cf),'manual_review':str(manual)},ensure_ascii=False,indent=2))
     if sources['rules_fallback_answers']:
         count,total=sources['rules_fallback_answers'],sources['generated_samples']
+        warning_detail = (
+            'Template kiểm chứng được chấm riêng; fallback khác không chấm. Không tính vào điểm LLM.'
+            if a.judge_verified_templates
+            else 'Các câu này không gửi giám khảo và không tính vào điểm LLM.'
+        )
         print(f'CẢNH BÁO: {count}/{total} ({count/total:.1%}) câu trả lời từ rules_fallback. '
-              ('Template kiểm chứng được chấm riêng; fallback khác không chấm. Không tính vào điểm LLM.'
-               if a.judge_verified_templates else 'Các câu này không gửi giám khảo và không tính vào điểm LLM.'),file=sys.stderr)
+              + warning_detail, file=sys.stderr)
     return int(bool(stop_reason and stop_reason.startswith((REQUIRE_LLM_STOP,JUDGE_INIT_STOP))))
 
 

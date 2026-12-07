@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Vòng S2.1: sửa hồi quy thông báo evaluator
+
+- Log Windows tại S2 `ee2132a`: 479 passed, 2 failed, 26 subtests passed (94,94 giây). Hai lỗi thuộc test_generation_llm_provenance: mixed sources và require-llm. Nguyên nhân chung là thiếu phép nối chuỗi khi in cảnh báo fallback, gây TypeError sau khi đã ghi báo cáo.
+- Tách nội dung cảnh báo thành biến và nối chuỗi rõ ràng; giữ nguyên hành vi chấm điểm, mã thoát, checkpoint và test cũ.
+- Thêm một test CLI thực thi với --judge-verified-templates và mock judge để xác nhận stderr, mã thoát, summary tách riêng và loại fallback provider. Chờ xác nhận pytest/CI mới. Không đổi frontend, seed, nhãn hay báo cáo lịch sử.
+
 ## 2026-12-07 — Vòng S2: kiểm chứng tồn kho theo tên, kết quả rỗng và đánh giá template
 
 - Mở rộng verifier: render tồn kho theo tên/màu/size từ các variant đã xác minh (tối đa 8 dòng), kết quả NO_MATCH/NO_VARIANT; render trạng thái tìm kiếm rỗng hoặc thiếu món phối để không bịa sản phẩm kể cả khi câu Gemini không có giá.

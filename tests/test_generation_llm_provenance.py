@@ -114,3 +114,35 @@ def test_rpm_only_waits_for_remaining_interval_between_real_attempts(monkeypatch
     now[0] += 8
     budget.begin("stub", "last")
     assert waits == [2]
+
+
+def test_cli_verified_templates_warn_and_report_separate_cohorts(monkeypatch, tmp_path, capsys):
+    configure_cli(monkeypatch, tmp_path, 3, "--judge-verified-templates")
+    template = {"answer": "Verified stock", "rag_trace": {
+        "generation_mode": "verified_template", "gemini": {"status": "called"},
+        "answer_verification": {"status": "replaced", "reasons": ["named_stock_template"]},
+    }}
+    monkeypatch.setattr(runner, "generate_answer",
+                        Mock(side_effect=[answer("called"), template, answer("error")]))
+    monkeypatch.setattr(runner, "make_judges", Mock(return_value=(None, None, None, "mock")))
+    judged = []
+
+    def judge(row, *args):
+        judged.append(row["id"])
+        value = 0.8 if runner.is_verified_template(row) else 0.5
+        row["judge_scores"] = dict.fromkeys(runner.METRICS, value)
+
+    monkeypatch.setattr(runner, "judge_one", judge)
+    assert runner.main() == 0
+    captured = capsys.readouterr()
+    assert "CẢNH BÁO: 2/3" in captured.err
+    assert "Template kiểm chứng được chấm riêng" in captured.err
+    report = json.loads(Path(json.loads(captured.out)["json"]).read_text(encoding="utf-8"))
+    assert report["verified_template_scoring_enabled"]
+    assert report["metadata"]["answer_sources"]["verified_template_answers"] == 1
+    assert judged == ["sample-0", "sample-1"]
+    assert report["judge_score_summary"]["faithfulness"]["N"] == 1
+    assert report["judge_score_summary"]["faithfulness"]["mean"] == 0.5
+    assert report["verified_template_score_summary"]["faithfulness"]["N"] == 1
+    assert report["verified_template_score_summary"]["faithfulness"]["mean"] == 0.8
+    assert report["records"][2]["judge_status"] == "skipped_rules_fallback"
