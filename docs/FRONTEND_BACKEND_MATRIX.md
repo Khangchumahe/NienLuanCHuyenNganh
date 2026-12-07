@@ -24,3 +24,5 @@ Thứ tự: xác minh đúng phiên bản UI.3 và kiểm thử lại; UI.4 gi�
 UI.4: giỏ React theo variant ID đã viết, client-only shopping list; checkout/payment vẫn chưa nối, đang chờ kiểm thử local. Không có cart API riêng nên không tự tạo API. Flask vẫn là nguồn giá/tồn kho và transaction.
 
 UI.5.1: đã viết tạo đơn CUSTOMER và đọc lại đơn theo owner, chưa tích hợp payment/cancel React. Không có checkout idempotency server; marker chỉ chống gửi lại nhầm trên trình duyệt. Không gọi cổng thanh toán thật. Chờ kiểm thử.
+
+UI.5.2: nối process-card/test-cards và cancel owner, bổ sung pending payment metadata trong owner detail trên frontend branch; không sử dụng simulate-callback trực tiếp, không gọi webhook từ client, không gọi gateway thật. Chờ kiểm thử. UI.6 tiếp tục danh sách đơn/hồ sơ/yêu thích/đánh giá.

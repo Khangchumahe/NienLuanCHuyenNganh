@@ -30,6 +30,7 @@ def register_customer_routes(app, require_login, require_csrf):
             return jsonify(success=False, error='Chỉ dành cho Customer'), 403
         c = get_db_connection()
         try:
+            c.execute('BEGIN')  # consistent order/payment snapshot
             order = c.execute('''SELECT o.* FROM orders o JOIN customer_order_links l ON l.order_id=o.id
                 WHERE o.id=? AND l.user_id=?''', (order_id, g.user['id'])).fetchone()
             if not order:
@@ -40,7 +41,17 @@ def register_customer_routes(app, require_login, require_csrf):
                 JOIN products p ON p.id=pv.product_id WHERE oi.order_id=?''', (order_id,)).fetchall()
             history = c.execute('''SELECT old_status, new_status, changed_at FROM order_status_history
                 WHERE order_id=? ORDER BY id''', (order_id,)).fetchall()
-            return jsonify(success=True, order=dict(order), items=[dict(x) for x in items], history=[dict(x) for x in history])
+            # The preceding owner check is authoritative. Expose only the
+            # minimal pending transaction reference needed to resume payment.
+            payment = None
+            if order['status'] == 'PENDING_PAYMENT':
+                row = c.execute("""SELECT transaction_code, status, amount
+                    FROM payments WHERE order_id=? AND status='PENDING'
+                    ORDER BY id LIMIT 1""", (order_id,)).fetchone()
+                if row and row['amount'] == order['total_amount']:
+                    payment = dict(row)
+            return jsonify(success=True, order=dict(order), items=[dict(x) for x in items],
+                           history=[dict(x) for x in history], payment=payment)
         finally:
             c.close()
 

@@ -88,7 +88,7 @@ export default function ChatbotWidget({ query }) {
         <button type="button" disabled={busy} onClick={() => { setMsgs([GREETING]); setFailure(''); setInput(''); if(productId) navigate('/stylist'); }} className="btn-primary w-full"><Plus className="size-4" /> Cuộc tư vấn mới</button>
         <p className="eyebrow mt-7">Tích hợp thử nghiệm</p>
         <p className="mt-2 text-sm leading-6 text-stone-700">Tin nhắn gửi tới Flask, không dùng reply mẫu hoặc điểm AI giả. Quyền truy cập đơn hàng do session Flask quyết định; giao diện không tự gửi user ID.</p>
-        <p className="mt-4 text-xs text-stone-600">Catalog, chi tiết và đăng nhập dùng Flask. Giỏ hàng và tạo đơn qua Flask; thanh toán React chưa tích hợp.</p>
+        <p className="mt-4 text-xs text-stone-600">Catalog, chi tiết và đăng nhập dùng Flask. Giỏ hàng, tạo đơn và thanh toán mô phỏng qua Flask.</p>
       </aside>
       <section className="flex min-w-0 flex-col">
         <header className="border-b border-stone-100 px-6 py-4">

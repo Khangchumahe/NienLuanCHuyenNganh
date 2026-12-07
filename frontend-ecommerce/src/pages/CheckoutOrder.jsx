@@ -4,11 +4,15 @@ import {readOrder} from '../lib/checkoutApi';
 import {isProductId,formatVnd} from '../lib/catalogApi';
 import {Link} from '../lib/router';
 import {NativeLink} from './NativeFeature';
+import PaymentPanel from './PaymentPanel';
 export default function CheckoutOrder({params}){
-  const {user}=useAuth();
+  const {user,csrfToken,busy:authBusy}=useAuth();
   const id=isProductId(params.id)?Number(params.id):null;
   const [revision,setRevision]=useState(0);
   const [state,setState]=useState(null);
+  const [paymentBusy,setPaymentBusy]=useState(false);
+  const [notice,setNotice]=useState(null);
+  const reload=()=>setRevision(n=>n+1);
   useEffect(()=>{
     if(!id||user?.role!=='CUSTOMER')return;
     const controller=new AbortController();let active=true;
@@ -25,7 +29,9 @@ export default function CheckoutOrder({params}){
       <h2 className="mt-5 font-semibold">Lịch sử trạng thái</h2>
       {current.data.history.length?current.data.history.map((h,i)=><p key={i} className="mt-2 text-sm">{h.changed_at} · {h.old_status??'—'} → {h.new_status}</p>):<p className="mt-2 text-sm">Chưa có bản ghi thay đổi trạng thái.</p>}
     </section>}
-    <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" onClick={()=>setRevision(n=>n+1)}>Đọc lại</button><NativeLink path="/customer" className="btn-outline">Quản lý đơn hàng · Flask</NativeLink><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
-    <p className="mt-4 text-xs">Đọc trực tiếp API có kiểm tra quyền sở hữu. Thanh toán và hủy đơn trong React chưa tích hợp.</p>
+    {notice?.id===id&&notice?.uid===user?.id&&<p role="status" className="mt-4 text-sm">{notice.text}</p>}
+    {current?.data?.order.status==='PENDING_PAYMENT'&&user?.role==='CUSTOMER'&&<PaymentPanel key={id+':'+user.id+':'+revision} data={current.data} csrfToken={csrfToken} authBusy={authBusy} onBusy={setPaymentBusy} onResult={text=>setNotice({id,uid:user.id,text})} onReload={reload}/>}
+    <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={paymentBusy} onClick={reload}>Đọc lại</button><NativeLink path="/customer" className="btn-outline">Quản lý đơn hàng · Flask</NativeLink><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
+    <p className="mt-4 text-xs">Trạng thái được đọc trực tiếp từ SQLite. Thanh toán và hủy qua API có kiểm tra quyền sở hữu; không tự cập nhật trạng thái tại React.</p>
   </div>;
 }

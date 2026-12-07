@@ -56,12 +56,12 @@ export default function CheckoutPage(){
   if(user?.role!=='CUSTOMER')return <div className="shell py-12"><h1 className="display text-3xl">Chỉ tài khoản CUSTOMER được đặt hàng</h1><Link to="/catalog" className="btn-outline mt-4">Về danh mục</Link></div>;
   return <div className="shell py-10">
     <h1 className="display text-4xl">Tạo đơn hàng thử nghiệm</h1>
-    <p className="mt-3 text-sm text-stone-600">UI.5.1 · Tạo đơn thật trong SQLite, trạng thái chờ thanh toán. Không thanh toán thật. Không sử dụng thông tin cá nhân thật.</p>
+    <p className="mt-3 text-sm text-stone-600">UI.5.2 · Tạo đơn thật trong SQLite, thanh toán mô phỏng. Không thanh toán thật. Không sử dụng thông tin cá nhân thật.</p>
     {receipt?<section className="card mt-6 max-w-2xl p-6">
       <h2 className="display text-2xl">Backend đã xác nhận tạo đơn</h2>
       <dl className="mt-4 space-y-2 text-sm"><div><dt>Mã đơn</dt><dd className="font-semibold">{receipt.orderCode}</dd></div><div><dt>Mã giao dịch</dt><dd>{receipt.transactionCode}</dd></div><div><dt>Số tiền từ backend</dt><dd className="font-semibold">{formatVnd(receipt.total)}</dd></div><div><dt>Trạng thái lúc tạo</dt><dd>{receipt.status} · Chưa thanh toán</dd></div></dl>
-      <p className="mt-4 text-sm">Thanh toán React chưa triển khai. Đơn có thể được đối chiếu hoặc hủy theo quyền sở hữu trong cổng khách hàng Flask.</p>
-      <div className="mt-5 flex flex-wrap gap-3"><Link to={'/order/'+receipt.orderId} className="btn-primary">Đọc lại đơn từ SQLite</Link><NativeLink path="/customer" className="btn-outline">Đơn hàng của tôi · Flask</NativeLink></div>
+      <p className="mt-4 text-sm">Mở chi tiết đơn để thanh toán bằng phương thức mẫu hoặc hủy đơn đang chờ.</p>
+      <div className="mt-5 flex flex-wrap gap-3"><Link to={'/order/'+receipt.orderId} className="btn-primary">Xem đơn và thanh toán mô phỏng</Link><NativeLink path="/customer" className="btn-outline">Đơn hàng của tôi · Flask</NativeLink></div>
     </section>:null}
     {blocked&&<section className="card mt-6 border-amber-400 p-5 text-sm" role="alert"><p className="font-semibold">Có một lần tạo đơn chưa đối chiếu hoặc đang xử lý.</p><p className="mt-2">Không gửi lại tự động. Hãy xem đơn hàng trong Flask trước khi mở khóa. Không có bảo đảm idempotency từ backend.</p><div className="mt-4 flex flex-wrap gap-3"><NativeLink path="/customer" className="btn-outline">Kiểm tra đơn hàng trong Flask</NativeLink><button type="button" disabled={busy||attemptInFlight()} onClick={acknowledge} className="btn-outline">Đã đối chiếu, mở khóa đặt đơn mới</button></div></section>}
     {error&&<p role="alert" className="mt-4 text-sm text-red-800">{error}{blocked?' Kết quả có thể chưa xác định; không gửi lại.':''}</p>}

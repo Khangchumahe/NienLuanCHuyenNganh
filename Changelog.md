@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.5.2: thanh toán mô phỏng và hủy đơn
+
+- React đọc danh sách thẻ/ví mẫu từ GET /api/payment/test-cards, chọn mẫu + nhập OTP thử nghiệm, POST /api/payment/process-card với CSRF; không cho nhập số thẻ/ví thật, không gửi amount/checksum, không gọi gateway bên ngoài. Hủy đơn qua POST /api/customer/orders/:id/cancel. Luôn đọc lại trạng thái đơn từ server sau thành công/lỗi/mất mạng, không tự đặt PAID/CANCELLED hoặc tự retry. Thẻ decline/OTP sai giữ PENDING_PAYMENT và kho đã trừ, hủy hoàn kho. Không lưu OTP/thẻ/token vào localStorage.
+- Thay đổi backend tối thiểu trên chatgpt/frontend: customer_portal.py trả payment (transaction_code/status/amount) khi đơn owner đang PENDING_PAYMENT và amount khớp, đọc cùng snapshot; non-owner/anonymous không nhận dữ liệu; đơn kết thúc trả null. Không đổi service/database/evaluator/logic payment. Cần chạy Flask từ worktree frontend để có contract mới; DB demo riêng, không sử dụng U3.5. Main/development giữ nguyên. Thêm 11 Node tests (dự kiến 49 tổng) và 3 pytest owner/OTP/decline/cancel; chưa xác nhận CI/local. Không có server idempotency tạo đơn, không tự động hoàn kho khi decline. Scheduler demo có thể đang tắt; chủ động hủy đơn pending khi test.
+
 ## 2026-12-07 — UI.5.1 hoàn tất
 
 - Người dùng xác nhận 20/20 PASS tại e92d3e6: checkout CUSTOMER, redirect, validation, xác nhận giá, tạo ORD/TRX PENDING_PAYMENT, cập nhật giỏ, trừ kho đúng, đọc đơn và reload, non-owner bị từ chối, hủy qua Flask hoàn kho, không PII/token storage, hồi quy UI trước, Node 38/38 và build. Frontend CI 47836918531, backend CI 47836918544 PASS. Đóng UI.5.1; tiếp tục UI.5.2 payment simulator. Giữ lịch sử và checkpoint U3.5, không merge.

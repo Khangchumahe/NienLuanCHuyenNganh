@@ -59,7 +59,7 @@ export default function App() {
     <AuthProvider><StoreProvider>
       <RouterProvider>
         <div className="bg-amber-50 px-4 py-2 text-center text-xs text-amber-900" role="note">
-          AURA · UI.5.1 — Tạo đơn thử nghiệm qua Flask, chưa thanh toán React. Chỉ dùng dữ liệu thử nghiệm.
+          AURA · UI.5.2 — Đặt hàng và thanh toán mô phỏng qua Flask. Chỉ dùng dữ liệu thử nghiệm.
         </div>
         <Routes />
       </RouterProvider>
