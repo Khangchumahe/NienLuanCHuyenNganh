@@ -1,5 +1,7 @@
 # Changelog
 
+- E2E runner: chờ localStorage xác nhận số lượng sau mỗi lần thêm giỏ, tránh đọc toast cũ khi chạy liên tiếp. Chưa xác nhận CI.
+
 ## 2026-12-07 — UI.5.2: bổ sung browser automation thay checklist thủ công
 
 - UI.5.2 tại 71676de: CI backend 47838785472 và frontend 47838785500 PASS; người dùng yêu cầu tự động hóa thay vì nhập từng testcase. Chưa xác nhận checklist browser thủ công, không tự đánh dấu 24/24.

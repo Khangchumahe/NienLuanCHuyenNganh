@@ -271,9 +271,11 @@ class Suite:
     def add(self,p,product,variant,quantity=1):
         self.goto(p,"/product/"+str(product["id"]))
         p.get_by_role("button",name=re.compile(re.escape(variant["sku"])+r"\b")).click()
+        old=p.evaluate("""id => (JSON.parse(localStorage.getItem('aura-fashion:cart-ui4') || '[]').find(x=>x.variant_id===id)?.quantity || 0)""",variant["id"])
         p.get_by_role("spinbutton",name="Số lượng mua").fill(str(quantity))
         p.get_by_role("button",name="Thêm vào giỏ",exact=True).click()
-        self.expect(p.get_by_text("Đã thêm sản phẩm vào giỏ hàng",exact=True)).to_be_visible()
+        p.wait_for_function("""arg => (JSON.parse(localStorage.getItem('aura-fashion:cart-ui4') || '[]').find(x=>x.variant_id===arg.id)?.quantity || 0) === arg.qty""",arg={"id":variant["id"],"qty":old+quantity})
+        self.expect(p.get_by_text("Đã thêm sản phẩm vào giỏ hàng",exact=True).first).to_be_visible()
 
     def cart(self):
         p=self.new_page()
