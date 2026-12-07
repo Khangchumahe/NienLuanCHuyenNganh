@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — E2E: đối chiếu kết quả Windows và sửa assertion nhóm sản phẩm
+
+- Local headless 20261207T142435-6278cf48: 7/8 scenario PASS; headed 20261207T142531-e4a9dcc4: 7 scenario PASS, catalog_stylist FAIL, tổng báo 2 fail (chưa có JSON để xác định lỗi runner bổ sung). Chromium cài thành công. CI 47841102739 xác nhận 7/8, cùng lỗi heading chính xác Áo Sơ Mi Nam Oxford; backend CI 47841102702 PASS. Giữ nguyên kết quả lịch sử, chưa đóng UI.5.2.
+- RAG nhóm mẫu khác màu trong agentic_tools; representative ID trỏ về sản phẩm cụ thể. Sửa E2E đối chiếu membership, ID, tên nhóm và tên chi tiết thực tế, giá từ GET detail, thẻ đúng ID và heading/giá DOM; không bỏ assertion hoặc thay RAG. Đóng SQLite connection tường minh (context manager sqlite3 không tự close) để giảm rủi ro cleanup Windows; lỗi runner được in và tách riêng khỏi số fail scenario, vẫn exit nonzero. Báo cáo thêm git_commit và headed. Chưa xác định nguyên nhân lỗi thứ hai của headed nếu chưa đọc report.json. Chờ CI mới; không sửa nghiệp vụ, không merge.
+
 - Browser E2E 47840818347: FAIL ở bước cài Chromium (--with-deps), ubuntu-latest đã chuyển Ubuntu 26.04 chưa được Playwright 1.58.0 hỗ trợ. Python package install PASS; runner chưa chạy, không đánh giá nghiệp vụ. Pin ubuntu-24.04, giữ nguyên assertions. Chờ workflow mới.
 
 - E2E runner: chờ localStorage xác nhận số lượng sau mỗi lần thêm giỏ, tránh đọc toast cũ khi chạy liên tiếp. Chưa xác nhận CI.

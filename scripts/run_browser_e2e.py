@@ -18,6 +18,7 @@ import tempfile
 import time
 import traceback
 from datetime import datetime, timezone
+from contextlib import closing
 from urllib.request import build_opener, ProxyHandler
 from uuid import uuid4
 
@@ -149,7 +150,7 @@ class Suite:
         return body.get("data",body)
 
     def stock(self, variant):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn:
             return conn.execute("SELECT stock_quantity FROM product_variants WHERE id=?",(variant,)).fetchone()[0]
 
     def product(self, page):
@@ -237,9 +238,21 @@ class Suite:
         body=pending.value.json()["data"]
         assert body["recommended_products"], "No backend recommendations"
         recommended=body["recommended_products"][0]
-        p.get_by_role("link",name="Xem chi tiết sản phẩm",exact=True).first.click()
+        # RAG groups color variants under a base name; catalog detail is a
+        # concrete product. Verify the representative ID, group membership,
+        # price, and exact concrete name using the real catalog contract.
+        assert recommended["id"] in recommended.get("product_ids",[recommended["id"]])
+        concrete=self.api(p,"/api/products/"+str(recommended["id"]))["product"]
+        assert concrete["id"]==recommended["id"]
+        assert concrete["name"]==recommended["name"] or concrete["name"].startswith(recommended["name"]+" "), (recommended,concrete["name"])
+        price=concrete["discount_price"] if concrete["discount_price"] is not None else concrete["price"]
+        assert recommended["price"]==price, (recommended["price"],price)
+        card=p.locator("article").filter(has=p.get_by_text("Dữ liệu backend · ID "+str(recommended["id"]),exact=True))
+        self.expect(card.get_by_text(recommended["name"],exact=True)).to_be_visible()
+        card.get_by_role("link",name="Xem chi tiết sản phẩm",exact=True).click()
         self.expect(p).to_have_url(re.compile(r"#/product/"+str(recommended["id"])+r"$"))
-        self.expect(p.get_by_role("heading",name=recommended["name"],exact=True)).to_be_visible()
+        self.expect(p.get_by_role("heading",name=concrete["name"],exact=True)).to_be_visible()
+        self.expect(p.get_by_text(f"{round(price):,}".replace(",","."),exact=False).first).to_be_visible()
 
     def auth(self):
         p=self.new_page()
@@ -407,6 +420,7 @@ def main():
     artifacts=REPORT_ROOT/(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")+"-"+marker[:8])
     artifacts.mkdir(parents=True)
     results=[]
+    runner_errors=[]
     backend=frontend=None
     started=time.monotonic()
     try:
@@ -431,6 +445,7 @@ def main():
                         browser=pw.chromium.launch(headless=not args.headed)
                         try:
                             suite=Suite(browser,expect,db,base,artifacts)
+                            results=suite.results
                             for name,case in [
                                 ("catalog_stylist",suite.catalog_stylist),
                                 ("authentication",suite.auth),
@@ -448,14 +463,19 @@ def main():
                 finally:
                     stop(frontend);stop(backend)
     except Exception as exc:
-        results.append({"name":"setup_or_runner","status":"FAIL","error":str(exc),"traceback":traceback.format_exc()})
-    report={"protocol":"aura-browser-e2e-v1","utc":datetime.now(timezone.utc).isoformat(),
+        runner_errors.append({"name":"setup_or_runner","status":"FAIL","error":str(exc),"traceback":traceback.format_exc()})
+        print(f"RUNNER ERROR: {type(exc).__name__}: {exc}",flush=True)
+    try:
+        commit=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True,timeout=5).strip()
+    except (OSError,subprocess.SubprocessError):
+        commit=None
+    report={"protocol":"aura-browser-e2e-v1","git_commit":commit,"headed":args.headed,"utc":datetime.now(timezone.utc).isoformat(),
             "mode":"rules","database":"fresh temporary seeded catalog","seconds":round(time.monotonic()-started,3),
             "passed":sum(r["status"]=="PASS" for r in results),"failed":sum(r["status"]=="FAIL" for r in results),
-            "cases":results}
+            "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-    print(f"\nE2E: {report['passed']} passed, {report['failed']} failed; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==8 and report["failed"]==0 else 1
+    print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
+    return 0 if report["passed"]==8 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

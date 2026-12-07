@@ -19,3 +19,5 @@ Cần Python đã cài requirements.txt và Node.js. Nếu muốn thấy trình 
 Báo cáo `artifacts/e2e/<run>/report.json`, log build/Flask/Vite, PNG nếu thất bại. Exit code 0 chỉ khi 8/8 pass. GitHub Actions Browser E2E chạy sau push và lưu artifact 14 ngày. Test không thay thế pytest và Node tests. Mục chưa có assertion phải ghi chưa xác nhận. Khi fail gửi report.json hoặc log; không cần nhập lại từng testcase.
 
 **Trạng thái**: runner mới được thêm, cần kết quả CI thực tế. Không sửa hoặc bỏ assertion để hợp thức hóa PASS.
+
+Báo cáo thêm git_commit, headed, runner_errors; lỗi setup/cleanup được tách khỏi số scenario fail nhưng vẫn trả exit code khác 0. Stylist dùng tên nhóm, kiểm tra representative ID và tên/giá cụ thể từ API detail.
