@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Vòng U2.1: smoke thật và dừng an toàn khi Gemini hết quota
+
+- Smoke local U1 4 mẫu cohort 94 (hash d064fceaafec6dad0ab04a0e66f60c7bba04a5ec26392d116f874cbfa6974d9a), auto Gemini + Ollama qwen2.5:7b/bge-m3, timeout 180s, cap chung 80, RPM 10. Kết thúc không có stop_reason: 4/4 sinh, 2 LLM và 2 verified template (không gộp vào điểm LLM). 44 lượt transport: Gemini 8, Ollama 36, retry 0; elapsed 1425,859s, trung bình 355205,19ms/mẫu. Thiếu faithfulness outfit-01, 15/16 metric slot có giá trị theo metadata; chưa nhận JSON chi tiết nên chưa xác nhận mean/N hợp lệ từng cohort. Có cảnh báo async generator/cancel scope khi đóng stream HTTP; chưa quy nguyên nhân cho metric thiếu. Artifact local generation_20261207_134034_036205.json/.csv giữ nguyên.
+- Thêm cờ tùy chọn --stop-on-gemini-quota cho mode auto: nếu production bắt HTTP 429 và trả fallback, evaluator đánh dấu mẫu chưa sinh, dừng, ghi checkpoint; --resume giữ câu LLM/template đã chấm và chạy lại mẫu bị quota. Guard yêu cầu key từ môi trường khi bật cờ; không đổi key tự động, không lưu secret, không lách hạn mức project. Giữ nguyên hành vi production và mặc định evaluator khi không bật cờ. 3 test offline, chờ CI.
+- Chữ ký source đổi khi sửa evaluator: không resume vào thư mục smoke U1 bằng commit mới. Dùng thư mục mới cho cohort kế tiếp. Chưa chấm full 94, chưa sửa frontend, ground truth hay báo cáo cũ.
+
 ## 2026-12-07 — Vòng U1: cô lập lỗi metric và chuẩn bị smoke judge thật
 
 - Một lỗi timeout/parser của metric không còn chặn các metric tiếp theo trong cùng mẫu; lưu metric_errors theo loại lỗi, không lưu thông báo nhạy cảm. Giữ điểm hợp lệ đã có khi resume; hard cap/429 vẫn dừng theo giao thức cũ. Metric thiếu không tính thành 0.

@@ -14,6 +14,7 @@ from evaluation.provider_budget import CallBudgetExceeded, ProviderBudget, STOP_
 METRICS=['faithfulness','response_relevancy','context_recall','llama_correctness']
 REQUIRE_LLM_STOP='Dừng vì --require-llm: mẫu không nhận được câu trả lời do LLM tạo'
 JUDGE_INIT_STOP='Dừng vì không khởi tạo được giám khảo'
+GEMINI_QUOTA_STOP='Dừng vì Gemini hết hạn mức (HTTP 429); lưu checkpoint để tiếp tục khi quota khả dụng'
 
 def digest(value): return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
@@ -299,7 +300,7 @@ def missing_by_sample(samples,records,judge):
 def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, judges, budget,
                     record_path, cache_path, resume=False, require_llm=False, judge_factory=None,
                     sample_times=None, generation_signature=None, judge_signature=None,
-                    judge_verified_templates=False):
+                    judge_verified_templates=False, stop_on_gemini_quota=False):
     saved=load_checkpoint(record_path) if resume else []
     eligible_ids={sample['id'] for sample in samples}
     prior={row['id']:row for row in saved if row.get('id') in eligible_ids and row.get('mode')==mode
@@ -347,7 +348,16 @@ def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, j
                            completion_tokens_est=len(response)//4,**provenance)
                 generating=False
                 budget.check()
-            if require_llm and row['answer_source']!='llm':
+            # Production deliberately catches Gemini errors and returns a local
+            # answer. An evaluation must optionally stop rather than treat a
+            # quota-induced fallback as a completed sample.
+            if (stop_on_gemini_quota and mode=='auto'
+                    and row.get('answer_source')=='rules_fallback'
+                    and str(row.get('gemini_http_status'))=='429'):
+                stop_reason=GEMINI_QUOTA_STOP
+                row.update(generation_done=False, response='', retrieved_contexts=[],
+                           judge_scores={}, judge_status='stopped_quota')
+            elif require_llm and row['answer_source']!='llm':
                 stop_reason=f"{REQUIRE_LLM_STOP} ({id_})."
                 row['judge_status']='stopped_require_llm'
             elif row['answer_source']=='rules_fallback' and not (
@@ -425,6 +435,8 @@ def main():
     parser.add_argument('--judge',choices=['gemini','ollama','off'],default='off')
     parser.add_argument('--judge-verified-templates',action='store_true',
                         help='Chấm riêng template do verifier render; không gộp vào điểm LLM.')
+    parser.add_argument('--stop-on-gemini-quota',action='store_true',
+                        help='Dừng và lưu checkpoint nếu Gemini trả HTTP 429, kể cả khi chatbot đã fallback.')
     parser.add_argument('--resume',action='store_true')
     a=parser.parse_args()
     if a.sample is not None and a.sample<1:
@@ -437,6 +449,8 @@ def main():
         parser.error('--require-llm cần --mode auto, llm hoặc direct và không dùng --offline.')
     if a.mode=='llm':
         a.mode='auto'
+    if a.stop_on_gemini_quota and (a.mode!='auto' or a.offline):
+        parser.error('--stop-on-gemini-quota cần --mode auto hoặc llm, không dùng --offline.')
     if a.judge_verified_templates and (a.mode!='auto' or a.offline or a.judge=='off' or a.require_llm):
         parser.error('--judge-verified-templates cần --mode auto và judge thật, không dùng cùng --require-llm.')
     if a.offline:
@@ -460,7 +474,9 @@ def main():
         print('Dự báo mẫu/metric thiếu với trần đã chọn: '+json.dumps(estimate['forecast_missing_by_sample'],ensure_ascii=False),file=sys.stderr)
     if not a.offline and a.judge=='off':
         parser.error('Chọn --judge gemini hoặc --judge ollama, hoặc dùng --offline.')
-    if (a.judge=='gemini' or a.mode=='direct') and not os.environ.get('GEMINI_API_KEY'):
+    key=os.environ.get('GEMINI_API_KEY','').strip()
+    if (a.judge=='gemini' or a.mode=='direct' or a.stop_on_gemini_quota) and (
+            not key or key=='your_gemini_api_key_here'):
         parser.error('Cần GEMINI_API_KEY từ môi trường.')
     try:
         judge_timeout=configured_judge_timeout()
@@ -503,6 +519,7 @@ def main():
             require_llm=a.require_llm,sample_times=sample_times,
             generation_signature=generation_signature,judge_signature=judge_signature,
             judge_verified_templates=a.judge_verified_templates,
+            stop_on_gemini_quota=a.stop_on_gemini_quota,
         )
     stamp=datetime.now().strftime('%Y%m%d_%H%M%S_%f');metrics='CHƯA ĐO' if a.judge=='off' else ('DỪNG VÌ HẠN MỨC' if stop_reason else 'see judge_scores; metric failures retained by type only')
     avg_input=sum(r.get('prompt_tokens_est',0) for r in records)/len(records) if records else 0
@@ -516,6 +533,7 @@ def main():
         'average_tokens':{'input':avg_input,'output':avg_output},'stop_reason':stop_reason,
         'answer_sources':sources,'selected_sample_count':len(samples),'require_llm':a.require_llm,
         'judge_verified_templates':a.judge_verified_templates,
+        'stop_on_gemini_quota':a.stop_on_gemini_quota,
         'judge_timeout_seconds':judge_timeout,
         'embedding_model':os.environ.get('EVAL_EMBEDDING_MODEL') or (
             'models/gemini-embedding-001' if a.judge=='gemini' else judge_model if a.judge=='ollama' else None),
