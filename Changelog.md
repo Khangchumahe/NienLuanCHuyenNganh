@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Vòng U3.1: pilot 9 nhóm hoàn tất, chờ phân tích chi tiết
+
+- Pilot local tại `3311e4c` (code `b72665a`), 2026-12-07 08:04:31 UTC, cohort SHA-256 d064fceaafec6dad0ab04a0e66f60c7bba04a5ec26392d116f874cbfa6974d9a, seed hash 4fbe0ebd2a30e3b09500a9509cfbee5341709af59656baf5714954531edaf74a. Generator gemini-3.5-flash-lite; judge qwen2.5:7b, embedding bge-m3, RAGAS 0.2.15, LlamaIndex core 0.12.52, timeout 300s, cap 140, RPM 10, stop-on-gemini-quota bật. Generation signature f4063777dfc63654631c234cf599ea3a538cc803fddc0578e67ad62a71afdabe; judge signature 3228531def75f1bd823027be89de9d1ccf4625d1dbadae4df001c59a1676c9c6.
+- Theo metadata Terminal: 9/9 sinh, 6 LLM, 3 verified template (toàn bộ rules_fallback), 103 calls (Gemini 18, Ollama 85), retry 0, stop_reason null; elapsed 2841,485s, mean 315267,87ms/mẫu. Thiếu response_relevancy của followup-01; suy ra 35/36 metric slot có điểm, 8/9 mẫu đủ 4 metric. Chưa nhận JSON chi tiết để kiểm tra finite-score N, mean, provenance từng mẫu và loại lỗi. Không tuyên bố đã đo behavior/security hoặc chất lượng toàn tập.
+- Artifact local `evaluation/results/u3_pilot9/generation_20261207_150431_247745.json` và CSV/manual_review cùng timestamp. Giữ nguyên U1 và U2 diagnostics, không cộng mẫu giữa các lượt khác judge signature. Không tự thay điểm hay reference. Chờ rà từng nhóm trước khi mở rộng 94 mẫu; không cần chạy lại pilot hoặc pytest chỉ vì cập nhật tài liệu. Không thay mã nguồn/frontend/DB/nhãn gốc.
+
 ## 2026-12-07 — Vòng U2.3: ghi dấu vết Relevancy và chuẩn bị pilot đa nhóm
 
 - U2.2 local xác nhận 509 passed, 26 subtests passed (145,75s), replay 4 passed (1,88s), CI 47767469508 PASS. Chẩn đoán cùng artifact SHA-256 28f006965cc7c9c0f51354804024c242ab8d38e6bb647a24e31435a5c5f483bf, Ollama qwen2.5:7b / bge-m3, timeout 300s, không gọi Gemini. Outfit-01 faithfulness 0.6 (gốc null/TimeoutError), 2 calls, 243,532s; relevancy 0.0 (gốc 0.0), 5 calls, 70,422s. 7 Ollama calls, không retry. Diagnostic riêng, không thay điểm smoke; timeout khác và judge signature khác.
