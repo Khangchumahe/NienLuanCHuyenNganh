@@ -1,6 +1,6 @@
 import { Link, navigate } from '../lib/router';
 import { useAuth } from '../context/AuthContext';
-import { managementLinks, nativeUrl } from '../lib/nativePages';
+import { managementNav } from '../lib/managementApi';
 import ProfileEditor from './ProfileEditor';
 
 export default function SessionAccount({ profile = false }) {
@@ -14,8 +14,8 @@ export default function SessionAccount({ profile = false }) {
         {[['Họ tên',user.name],['Email',user.email],['Điện thoại',user.phone || 'Chưa cung cấp'],['ID',user.id],['Vai trò',user.role]].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="break-words">{value}</dd></div>)}
       </dl>
       <p className="mt-6 text-sm text-stone-600">Thông tin tài khoản từ API xác thực. Khách hàng có thể sửa họ tên và điện thoại ở trang hồ sơ. Các thông tin khác chỉ đọc.</p>
-      {user.role !== 'CUSTOMER' && <p className="mt-3 text-sm">Tài khoản quản lý: chức năng quản trị vẫn sử dụng giao diện Flask riêng, không cấp quyền từ React.</p>}
-      <div className="mt-4 flex flex-wrap gap-3">{managementLinks(user.role).map(item=><a key={item.path} href={nativeUrl(item.path)} className="btn-outline">{item.label} · Flask</a>)}</div>
+      {user.role !== 'CUSTOMER' && <p className="mt-3 text-sm">Tài khoản quản lý: chức năng theo quyền do Flask xác nhận, không cấp quyền từ React.</p>}
+      <div className="mt-4 flex flex-wrap gap-3">{managementNav(user.role).map(item=><Link key={item.to} to={item.to} className="btn-outline">{item.label}</Link>)}</div>
       {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="button" disabled={busy} onClick={refresh} className="btn-outline">Kiểm tra lại phiên</button>

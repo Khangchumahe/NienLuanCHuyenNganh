@@ -34,3 +34,5 @@ UI.6.2: đã viết danh sách đơn khách hàng GET /api/customer/orders; chi 
 UI.6.3: React yêu thích đã viết bằng API có sẵn, lưu SQLite owner, chỉ product đang bán; chờ kiểm thử. Đánh giá chờ UI.6.4.
 
 UI.6.4: đánh giá React GET/PUT/DELETE, phân trang và owner, không yêu cầu mua trước theo backend. Chờ CI.
+
+UI.7 candidate: dashboard, products, variants, orders, SQL/LLM/reindex React đã viết theo API/role; không category CRUD/variant edit/delete. Chờ CI, chưa nghiệm thu.

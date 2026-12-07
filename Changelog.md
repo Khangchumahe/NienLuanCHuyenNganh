@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.7.1–UI.7.5: tích hợp quản trị React
+
+- Gộp nhóm quản trị theo yêu cầu hoàn thành demo: Dashboard ADMIN GET summary, biểu đồ doanh thu theo server, trạng thái; sản phẩm ADMIN CRUD/visibility/archive, STAFF read; SKU ADMIN tạo, ADMIN/STAFF sửa stock; đơn quản trị phân trang/lọc/chi tiết/chuyển theo ALLOWED, không tự PAID; SQL/trigger/LLM usage và reindex ADMIN CSRF. Route guard role, nav thật, server read-back, không lưu PII quản trị, không tự thêm category CRUD hay sửa/xóa variant. Không đổi nghiệp vụ backend.
+- Thêm 7 Node tests (80 dự kiến), 3 E2E (15 dự kiến) cho dashboard/reindex/role, sản phẩm/SKU/stock, staff fulfillment; giữ toàn bộ 12 scenario cũ. Chưa xác nhận CI, không đánh dấu hoàn thành UI.7 hoặc merge. UI.6.4 có commit riêng, CI vẫn là gate; tích hợp nhóm còn lại dưới dạng candidate để kiểm thử tổng hợp, không yêu cầu local từng bước.
+
 ## 2026-12-07 — UI.6.4: đánh giá sản phẩm
 
 - Full regression tại 3769c65: CI 47850693317 PASS 6/6, 532 pytest + 26 subtests, 69 Node, 11 E2E, 0 runner errors; CI backend/browser PASS. Windows bản sửa chưa chạy lại, giữ lịch sử 5/6.

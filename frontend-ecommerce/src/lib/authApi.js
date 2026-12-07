@@ -61,5 +61,5 @@ export async function updateCustomerProfile(values, csrfToken, options = {}) {
   await request('/api/customer/profile', {...options, method:'PATCH', body, csrfToken});
 }
 export function safeNext(value) {
-  return (['/account','/profile','/cart','/checkout','/order','/wishlist','/stylist','/catalog','/'].includes(value)||(typeof value==='string'&&/^\/(?:order|product)\/[1-9]\d*$/.test(value))) ? value : '/account';
+  return (['/account','/profile','/cart','/checkout','/order','/wishlist','/stylist','/catalog','/admin/dashboard','/admin/system','/manage/products','/manage/orders','/'].includes(value)||(typeof value==='string'&&(/^\/(?:order|product|manage\/orders)\/[1-9]\d*$/.test(value)||/^\/manage\/products\/[1-9]\d*\/variants$/.test(value)))) ? value : '/account';
 }

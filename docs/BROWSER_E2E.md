@@ -29,3 +29,5 @@ UI.6.2: customer_order_history, tổng 10 scenario; kiểm tra empty list, thứ
 UI.6.3: customer_favorites, 11 scenario; xác minh thêm/bỏ, CSRF, relogin/reload, tài khoản khác, duplicate PUT và SQLite, không localStorage. UI.6.2 10/10 PASS local/CI.
 
 Từ UI.6.3: xem docs/FULL_REGRESSION.md, chạy một lệnh tổng hợp tại mốc tích hợp. CI từng commit vẫn chạy; không yêu cầu local mỗi giai đoạn.
+
+UI.6.4 và UI.7: reviews + dashboard/system + staff order + admin catalog/inventory, tổng 15 scenario dự kiến. Chờ CI.

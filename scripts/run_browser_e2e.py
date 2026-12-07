@@ -456,6 +456,137 @@ class Suite:
         self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
         assert self.api(p,path)["payment"] is None
 
+    def management_user(self,p,role):
+        email=self.register_api(p)
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("UPDATE users SET role=? WHERE email=?",(role,email))
+            conn.commit()
+        self.login_api(p,email)
+        assert self.api(p,"/api/auth/me")["user"]["role"]==role
+
+    def admin_dashboard_system(self):
+        p=self.new_page()
+        self.management_user(p,"ADMIN")
+        self.goto(p,"/admin/dashboard")
+        self.expect(p.get_by_role("heading",name="Dashboard quản trị",exact=True)).to_be_visible()
+        stats=self.api(p,"/api/admin/dashboard/summary")["stats"]
+        self.expect(p.locator('[data-stat="products"]')).to_have_text(str(stats["products"]))
+        self.expect(p.locator('[data-stat="orders"]')).to_have_text(str(stats["orders"]))
+        self.expect(p.get_by_role("heading",name="Doanh thu 7 ngày")).to_be_visible()
+        self.goto(p,"/admin/system")
+        self.expect(p.get_by_role("heading",name="Cơ sở dữ liệu và trigger")).to_be_visible()
+        self.expect(p.get_by_role("heading",name=re.compile("Sử dụng LLM"))).to_be_visible()
+        p.once("dialog",lambda d:d.accept())
+        body=self.click_response(p,"/api/admin/rag/reindex",p.get_by_role("button",name="Đồng bộ RAG",exact=True),200)
+        assert body.get("data",body)["synced_count"]==stats["active_products"]
+        staff=self.new_page()
+        self.management_user(staff,"STAFF")
+        self.goto(staff,"/admin/dashboard")
+        self.expect(staff.get_by_role("heading",name="Không có quyền truy cập")).to_be_visible()
+        assert staff.request.get("/api/admin/stats").status==403
+        assert staff.request.post("/api/admin/rag/reindex",data={},headers={"X-CSRF-Token":self.api(staff,"/api/auth/me")["csrf_token"]}).status==403
+
+    def admin_catalog_inventory(self):
+        p=self.new_page()
+        self.management_user(p,"ADMIN")
+        self.goto(p,"/manage/products")
+        p.get_by_role("button",name="Thêm sản phẩm",exact=True).click()
+        form=p.get_by_role("form",name="Biểu mẫu sản phẩm")
+        form.get_by_label("Tên sản phẩm",exact=True).fill("E2E Admin Product")
+        form.get_by_label("Slug",exact=True).fill("e2e-admin-product")
+        form.get_by_label("Giá gốc",exact=True).fill("200000")
+        form.get_by_label("Giá giảm",exact=True).fill("150000")
+        form.get_by_label("Danh mục",exact=True).select_option("1")
+        body=self.click_response(p,"/api/admin/products",form.get_by_role("button",name="Lưu sản phẩm"),201)
+        pid=body.get("data",body)["product_id"]
+        p.get_by_label("Tìm sản phẩm quản trị").fill("E2E Admin Product")
+        row=p.get_by_role("row").filter(has_text="E2E Admin Product")
+        self.expect(row).to_have_count(1)
+        row.get_by_role("button",name="Sửa",exact=True).click()
+        form.get_by_label("Tên sản phẩm",exact=True).fill("E2E Admin Product Updated")
+        with p.expect_response(lambda r:r.url==self.base+"/api/admin/products/"+str(pid) and r.request.method=="PUT") as pending:
+            form.get_by_role("button",name="Lưu sản phẩm").click()
+        assert pending.value.status==200
+        self.expect(row).to_contain_text("Updated")
+        p.once("dialog",lambda d:d.accept())
+        with p.expect_response(lambda r:r.url.endswith("/visibility") and r.request.method=="PATCH") as pending:
+            row.get_by_role("button",name="Ẩn",exact=True).click()
+        assert pending.value.status==200
+        self.expect(row).to_contain_text("Đã ẩn")
+        p.once("dialog",lambda d:d.accept())
+        with p.expect_response(lambda r:r.url.endswith("/visibility") and r.request.method=="PATCH") as pending:
+            row.get_by_role("button",name="Công bố",exact=True).click()
+        assert pending.value.status==200
+        self.expect(row).to_contain_text("Đang bán")
+        row.get_by_role("link",name="Biến thể").click()
+        p.get_by_label("SKU",exact=True).fill("E2E-ADMIN-SKU")
+        p.get_by_label("Màu",exact=True).fill("Đen")
+        p.get_by_label("Size",exact=True).fill("S")
+        p.get_by_label("Tồn ban đầu",exact=True).fill("9")
+        body=self.click_response(p,"/api/admin/products/"+str(pid)+"/variants",p.get_by_role("button",name="Thêm biến thể"),201)
+        vid=body.get("data",body)["variant_id"]
+        self.expect(p.get_by_text("Tồn hiện tại: 9",exact=True)).to_be_visible()
+        staff=self.new_page()
+        self.management_user(staff,"STAFF")
+        self.goto(staff,"/manage/products/"+str(pid)+"/variants")
+        self.expect(staff.get_by_role("heading",name="SKU và tồn kho")).to_be_visible()
+        self.expect(staff.get_by_role("button",name="Thêm biến thể")).to_have_count(0)
+        staff.get_by_label("Tồn kho E2E-ADMIN-SKU",exact=True).fill("7")
+        with staff.expect_response(lambda r:r.url.endswith("/stock") and r.request.method=="PATCH") as pending:
+            staff.get_by_role("button",name="Lưu tồn kho").click()
+        assert pending.value.status==200
+        self.expect(staff.get_by_text("Tồn hiện tại: 7",exact=True)).to_be_visible()
+        assert self.stock(vid)==7
+        csrf=self.api(staff,"/api/auth/me")["csrf_token"]
+        assert staff.request.post("/api/admin/products",data={},headers={"X-CSRF-Token":csrf}).status==403
+        assert staff.request.post("/api/admin/products/"+str(pid)+"/variants",data={},headers={"X-CSRF-Token":csrf}).status==403
+        self.page=p
+        self.goto(p,"/manage/products")
+        p.get_by_label("Tìm sản phẩm quản trị").fill("E2E Admin Product Updated")
+        p.once("dialog",lambda d:d.accept())
+        with p.expect_response(lambda r:r.url==self.base+"/api/admin/products/"+str(pid) and r.request.method=="DELETE") as pending:
+            p.get_by_role("row").filter(has_text="E2E Admin Product Updated").get_by_role("button",name="Xóa / lưu trữ").click()
+        assert pending.value.status==200
+        # Variant inventory logs may require archiving; check actual outcome.
+        data=pending.value.json()
+        archived=data.get("data",data)["archived"]
+        if archived:self.expect(p.get_by_role("row").filter(has_text="E2E Admin Product Updated")).to_contain_text("Đã ẩn")
+        else:self.expect(p.get_by_role("row").filter(has_text="E2E Admin Product Updated")).to_have_count(0)
+
+    def staff_order_management(self):
+        customer=self.new_page()
+        self.login_api(customer,self.register_api(customer))
+        order,variant,before=self.create_order(customer)
+        methods=self.api(customer,"/api/payment/test-cards")
+        visa=next(x for x in methods["cards"] if x["id"]=="visa_success")
+        self.pay(customer,"visa_success",visa["otp"],200)
+        p=self.new_page()
+        self.management_user(p,"STAFF")
+        self.goto(p,"/manage/orders")
+        p.get_by_label("Lọc trạng thái").select_option("PAID")
+        row=p.get_by_role("row").filter(has_text=order["order_code"])
+        row.get_by_role("link",name="Chi tiết").click()
+        self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
+        select=p.get_by_label("Trạng thái tiếp theo")
+        select.select_option("SHIPPING")
+        p.once("dialog",lambda d:d.accept())
+        with p.expect_response(lambda r:r.url.endswith("/status") and r.request.method=="PATCH") as pending:
+            p.get_by_role("button",name="Cập nhật trạng thái").click()
+        assert pending.value.status==200
+        self.expect(p.get_by_text("Trạng thái: SHIPPING",exact=True)).to_be_visible()
+        select.select_option("DELIVERED")
+        p.once("dialog",lambda d:d.accept())
+        with p.expect_response(lambda r:r.url.endswith("/status") and r.request.method=="PATCH") as pending:
+            p.get_by_role("button",name="Cập nhật trạng thái").click()
+        assert pending.value.status==200
+        self.expect(p.get_by_text("Trạng thái: DELIVERED",exact=True)).to_be_visible()
+        self.expect(p.get_by_role("button",name="Cập nhật trạng thái")).to_have_count(0)
+        assert self.api(customer,"/api/customer/orders/"+str(order["order_id"]))["order"]["status"]=="DELIVERED"
+        assert self.stock(variant["id"])==before-1
+        assert customer.request.get("/api/admin/orders").status==403
+        self.goto(customer,"/manage/orders")
+        self.expect(customer.get_by_role("heading",name="Không có quyền truy cập")).to_be_visible()
+
     def customer_reviews(self):
         p=self.new_page()
         product,_=self.product(p)
@@ -684,6 +815,9 @@ def main():
                                 ("customer_order_history",suite.customer_order_history),
                                 ("customer_favorites",suite.customer_favorites),
                                 ("customer_reviews",suite.customer_reviews),
+                                ("admin_dashboard_system",suite.admin_dashboard_system),
+                                ("staff_order_management",suite.staff_order_management),
+                                ("admin_catalog_inventory",suite.admin_catalog_inventory),
                             ]:
                                 suite.run(name,case)
                             results=suite.results
@@ -704,7 +838,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==12 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==15 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Heart, LogOut, Search, ShoppingBag, User, UserRound, Package, Crown } from 'lucide-react';
 import { Link, navigate, useRoute } from '../lib/router';
-import { managementLinks, nativeUrl } from '../lib/nativePages';
+import { managementNav } from '../lib/managementApi';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 
@@ -102,7 +102,7 @@ export default function Header({ onSearch }) {
                 <MenuItem to="/account" icon={Crown}>Tài khoản</MenuItem>
                 <MenuItem to="/profile" icon={UserRound}>Hồ sơ khách hàng</MenuItem>
                 {user.role === "CUSTOMER" && <MenuItem to="/order" icon={Package}>Đơn hàng</MenuItem>}
-                {managementLinks(user.role).map(item=><a key={item.path} href={nativeUrl(item.path)} className="block px-4 py-3 text-xs hover:bg-stone-100">{item.label} · Flask</a>)}
+                {managementNav(user.role).map(item=><Link key={item.to} to={item.to} className="block px-4 py-3 text-xs hover:bg-stone-100">{item.label}</Link>)}
                 <button
                   type="button"
                   disabled={busy}
