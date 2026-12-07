@@ -2,6 +2,8 @@
 
 ## 2026-12-07 — Demo frontend: Stylist và catalog SQLite (U3.5 tạm dừng)
 
+- Local PowerShell Invoke-RestMethod xác nhận GET /api/products trả 150 sản phẩm; GET /api/categories trả 6 danh mục ID 1–6 (Áo Nam, Quần Nam, Áo Khoác, Đầm & Váy Nữ, Áo Nữ, Quần Nữ). Biến thể sản phẩm đầu tiên ID 1–4, SKU DEMO-AO-NAM-01-S/M/L/XL, Đen, tồn 13/20/27/34 (tổng 94), khớp seed/reference inventory-01/-02/-03/-04. Xác nhận API dữ liệu, chưa đồng nghĩa PASS thao tác lọc/tìm kiếm/biến thể trong React; checklist UI vẫn 2/8 đã xác nhận, 6/8 chưa xác nhận. Không sửa code, database hoặc checkpoint.
+
 - Người dùng xác nhận checklist UI Catalog local 2/8: trang chủ hiển thị dữ liệu sản phẩm thật và mở trang chi tiết sản phẩm PASS. Sáu mục chưa xác nhận (không phải FAIL): tổng 150 sản phẩm, lọc 6 danh mục, tìm Oxford, đối chiếu giá/size/SKU/tồn, detail → Stylist và Stylist card → detail. Chưa nhận log npm build/test local hoặc đối chiếu API; chưa merge UI. Giữ nguyên backend/evaluator và checkpoint U3.5.
 
 - Local người dùng xác nhận npm ci thành công (134 packages; audit 2 vulnerabilities, moderate/high Vite/esbuild), Vite 5.4.21 ở 127.0.0.1:5173. Khắc phục ECONNREFUSED bằng chạy Flask cổng 5000. Không nâng major bằng audit fix --force; dev server chỉ localhost, chưa xử lý dependency.
