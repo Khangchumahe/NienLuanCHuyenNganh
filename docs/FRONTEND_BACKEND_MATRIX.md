@@ -32,3 +32,5 @@ UI.6.1: đã viết cập nhật hồ sơ CUSTOMER qua PATCH /api/customer/profi
 UI.6.2: đã viết danh sách đơn khách hàng GET /api/customer/orders; chi tiết, thanh toán, hủy dùng API UI.5.2. Chờ kiểm thử. Không bổ sung hoàn tiền/đổi trả trực tuyến.
 
 UI.6.3: React yêu thích đã viết bằng API có sẵn, lưu SQLite owner, chỉ product đang bán; chờ kiểm thử. Đánh giá chờ UI.6.4.
+
+UI.6.4: đánh giá React GET/PUT/DELETE, phân trang và owner, không yêu cầu mua trước theo backend. Chờ CI.

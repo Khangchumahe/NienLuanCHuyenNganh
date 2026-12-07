@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.6.4: đánh giá sản phẩm
+
+- Full regression tại 3769c65: CI 47850693317 PASS 6/6, 532 pytest + 26 subtests, 69 Node, 11 E2E, 0 runner errors; CI backend/browser PASS. Windows bản sửa chưa chạy lại, giữ lịch sử 5/6.
+- React đánh giá công khai, phân trang, review riêng CUSTOMER, PUT/DELETE với CSRF, 1–5 sao, nhận xét 1–2000 ký tự, đọc lại server; không tự tuyên bố verified purchase. Thay link Flask ở detail. 4 Node tests (73 dự kiến), 1 E2E (12 dự kiến). Chờ CI. Không thay backend, evaluator hay merge.
+
 ## 2026-12-07 — Full Regression Suite: sửa fixture HMAC trong runner
 
 - Local Windows report 20261207T145740-c9f6d06c: 5/6 stages PASS, backend 530 passed/1 failed/26 subtests passed (143.09s pytest; stage 147.672s); compile 128 Python PASS; Node 69/69 PASS; offline/dry-run PASS; E2E 11/11, 0 runner errors (64.906s gồm build). Giữ nguyên kết quả FAIL. CI tổng hợp 47847764071 cùng failure test_webhook_key2_mac_duplicate_and_paid_conflict (530 passed, 1 failed, 26 subtests); CI riêng 47847763923 và Browser E2E 47847763940 PASS.

@@ -456,6 +456,43 @@ class Suite:
         self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
         assert self.api(p,path)["payment"] is None
 
+    def customer_reviews(self):
+        p=self.new_page()
+        product,_=self.product(p)
+        pid=product["id"]
+        path="/api/products/"+str(pid)+"/review"
+        self.goto(p,"/product/"+str(pid))
+        self.expect(p.get_by_text("0/5 · 0 đánh giá",exact=True)).to_be_visible()
+        assert p.request.put(path,data={"rating":5,"comment":"anon"}).status==401
+        self.login_api(p,self.register_api(p))
+        p.reload()
+        p.get_by_label("Số sao",exact=True).select_option("4")
+        p.get_by_label("Nhận xét",exact=True).fill("E2E review")
+        with p.expect_response(lambda r:r.url==self.base+path and r.request.method=="PUT") as response:
+            p.get_by_role("button",name="Lưu đánh giá").click()
+        assert response.value.status==200
+        self.expect(p.get_by_text("4/5 · 1 đánh giá",exact=True)).to_be_visible()
+        p.reload()
+        self.expect(p.get_by_label("Nhận xét",exact=True)).to_have_value("E2E review")
+        p.get_by_label("Số sao",exact=True).select_option("5")
+        p.get_by_label("Nhận xét",exact=True).fill("E2E updated")
+        with p.expect_response(lambda r:r.url==self.base+path and r.request.method=="PUT") as response:
+            p.get_by_role("button",name="Lưu đánh giá").click()
+        assert response.value.status==200
+        self.expect(p.get_by_text("5/5 · 1 đánh giá",exact=True)).to_be_visible()
+        other=self.new_page()
+        self.login_api(other,self.register_api(other))
+        assert other.request.delete(path).status==403
+        csrf=self.api(other,"/api/auth/me")["csrf_token"]
+        assert other.request.delete(path,headers={"X-CSRF-Token":csrf}).status==200
+        assert self.api(p,"/api/products/"+str(pid)+"/reviews")["summary"]["review_count"]==1
+        self.page=p
+        p.once("dialog",lambda d:d.accept())
+        with p.expect_response(lambda r:r.url==self.base+path and r.request.method=="DELETE") as response:
+            p.get_by_role("button",name="Xóa đánh giá").click()
+        assert response.value.status==200
+        self.expect(p.get_by_text("0/5 · 0 đánh giá",exact=True)).to_be_visible()
+
     def customer_favorites(self):
         p=self.new_page()
         product,_=self.product(p)
@@ -646,6 +683,7 @@ def main():
                                 ("owner_cancel_restore",suite.cancel_and_owner),
                                 ("customer_order_history",suite.customer_order_history),
                                 ("customer_favorites",suite.customer_favorites),
+                                ("customer_reviews",suite.customer_reviews),
                             ]:
                                 suite.run(name,case)
                             results=suite.results
@@ -666,7 +704,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==11 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==12 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

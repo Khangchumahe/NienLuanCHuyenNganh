@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {api,reviewBody,readReviews,saveReview,deleteReview} from '../src/lib/managementApi.js';
+const mock=(data,status=200)=>{const calls=[];return {calls,fetcher:async(path,options)=>{calls.push({path,options});return {ok:status<300,status,json:async()=>data};}}};
+test('review validates integer stars and trimmed length',()=>{assert.deepEqual(reviewBody(5,' test '),{rating:5,comment:'test'});for(const [r,c] of [[0,'x'],[1.5,'x'],[5,' '],[5,'a'.repeat(2001)]])assert.throws(()=>reviewBody(r,c));});
+test('public review page uses server summary',async()=>{const data={summary:{review_count:0,average_rating:0},reviews:[],own_review:null,can_review:false,page:1,pages:1};const m=mock({success:true,...data});assert.equal((await readReviews(1,1,m)).summary.review_count,0);assert.equal(m.calls[0].path,'/api/products/1/reviews?page=1');await assert.rejects(readReviews(1,1,mock({success:true})));});
+test('review PUT/DELETE sends CSRF and no owner override',async()=>{const m=mock({success:true});await saveReview(1,4,'x','token',m);await deleteReview(1,'token',m);assert.equal(m.calls[0].options.method,'PUT');assert.equal(m.calls[1].options.method,'DELETE');assert.deepEqual(JSON.parse(m.calls[0].options.body),{rating:4,comment:'x'});assert.equal(m.calls[0].options.headers['X-CSRF-Token'],'token');});
+test('missing csrf, invalid id and server rejection fail closed',async()=>{const m=mock({success:true});await assert.rejects(saveReview(1,5,'x','',m));await assert.rejects(deleteReview(0,'token',m));assert.equal(m.calls.length,0);await assert.rejects(api('/api/admin/stats',mock({success:false,error:'Denied'},403)),e=>e.status===403);});

@@ -5,7 +5,7 @@ import { catalogPath, formatVnd, isProductId, fetchCatalog } from '../lib/catalo
 import { maxQuantity } from '../lib/cart';
 import { useStore } from '../context/StoreContext';
 import { useCatalog } from '../lib/useCatalog';
-import { NativeLink } from './NativeFeature';
+import ReviewsPanel from './ReviewsPanel';
 import FavoriteButton from '../components/FavoriteButton';
 
 export function CatalogImage({product, className=''}) {
@@ -76,7 +76,8 @@ export function LiveDetail({params={}}){
       {selected&&<p className="mt-3 text-sm">SKU đã chọn: <strong>{selected.sku}</strong> · <Stock value={selected.stock}/></p>}
       <div className="mt-5 flex flex-wrap items-center gap-3"><label className="text-sm">Số lượng <input aria-label="Số lượng mua" type="number" min={1} max={Math.max(1,available)} step={1} value={quantity} disabled={adding||available===0} onChange={e=>setQuantity(e.target.value===''?'':Number(e.target.value))} className="field ml-2 w-24"/></label><button type="button" disabled={adding||!selected||!Number.isInteger(quantity)||quantity<1||quantity>available||p.published===false||p.price===null} onClick={add} className="btn-primary">{adding?'Đang kiểm tra tồn kho…':'Thêm vào giỏ'}</button><Link to="/cart" className="btn-outline">Xem giỏ hàng</Link></div>
       {selected&&<p className="mt-2 text-xs">Đã có trong giỏ: {inCart}. Có thể thêm tối đa {available} chiếc theo tồn kho và giới hạn 20/biến thể.</p>}{cartError&&<p role="alert" className="mt-2 text-sm text-red-800">{cartError}</p>}
-      <div className="mt-5 flex flex-wrap gap-3"><Link to={`/stylist?product_id=${p.id}&q=${encodeURIComponent(selected?`SKU ${selected.sku}: còn tồn kho không?`:`Tư vấn size cho ${p.name}`)}`} className="btn-primary"><Sparkles className="size-4"/> Hỏi Stylist</Link><FavoriteButton product={p}/><NativeLink path={`/products/${p.id}`} className="btn-outline">Đánh giá · Flask</NativeLink></div><p className="mt-2 text-xs text-stone-600">Giá và tồn kho là dữ liệu tại thời điểm tải. Thêm vào giỏ không giữ kho; tạo đơn và thanh toán mô phỏng qua giỏ hàng.</p><button className="btn-outline mt-3" onClick={resource.reload}>Cập nhật tồn kho</button></div></div>
+      <div className="mt-5 flex flex-wrap gap-3"><Link to={`/stylist?product_id=${p.id}&q=${encodeURIComponent(selected?`SKU ${selected.sku}: còn tồn kho không?`:`Tư vấn size cho ${p.name}`)}`} className="btn-primary"><Sparkles className="size-4"/> Hỏi Stylist</Link><FavoriteButton product={p}/></div><p className="mt-2 text-xs text-stone-600">Giá và tồn kho là dữ liệu tại thời điểm tải. Thêm vào giỏ không giữ kho; tạo đơn và thanh toán mô phỏng qua giỏ hàng.</p><button className="btn-outline mt-3" onClick={resource.reload}>Cập nhật tồn kho</button></div></div>
     <section className="card mt-8 p-6"><h2 className="display text-2xl">Bảng size từ catalog</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{p.sizeGuide||'Chưa có bảng size.'}</p></section>
+    {p.published!==false&&<ReviewsPanel key={p.id} productId={p.id}/> }
   </>}</div>;
 }
