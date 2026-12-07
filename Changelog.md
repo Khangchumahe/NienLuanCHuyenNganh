@@ -1,11 +1,19 @@
 # Changelog
 
+## 2026-12-07 — Vòng S2: kiểm chứng tồn kho theo tên, kết quả rỗng và đánh giá template
+
+- Mở rộng verifier: render tồn kho theo tên/màu/size từ các variant đã xác minh (tối đa 8 dòng), kết quả NO_MATCH/NO_VARIANT; render trạng thái tìm kiếm rỗng hoặc thiếu món phối để không bịa sản phẩm kể cả khi câu Gemini không có giá.
+- Kiểm tra giá gán nhầm giữa các sản phẩm trong dòng có tên chính xác và dấu phân cách. Không suy diễn tham chiếu trong văn xuôi hoặc so sánh nhiều món; chưa phải semantic verifier, chưa xác minh toàn bộ giá hiện hành hay lời hứa/chính sách.
+- Thêm cờ `--judge-verified-templates` cho generation evaluator auto: chấm riêng template verifier, giữ provenance rules_fallback và summary riêng; lỗi provider fallback khác không chấm. Không gộp với điểm LLM, không dùng cùng --require-llm. Tách signature checkpoint khi bật cờ.
+- Thêm 13 test offline cho các ca trên, chờ CI; chưa đo lại judge thật. Giữ nguyên frontend, dữ liệu nhãn, DB schema.
+
 ## 2026-12-07 — Vòng S1: kiểm chứng giá và render tồn kho SKU
 
 - Thêm verifier deterministic cho giá VND xuất hiện tường minh trong câu Gemini dựa trên tập giá gốc/giảm của sản phẩm truy xuất; không lấy budget/review/history làm bằng chứng. Khi số tiền ngoài tập evidence, dùng template từ sản phẩm đã xác minh, giữ cảnh báo near-match.
 - Với exact SKU, render tên/màu/size/tồn kho hoặc trạng thái NO_MATCH/NO_VARIANT từ SQLite, không dùng câu Gemini để khẳng định tồn. Không gọi thêm model; giữ nguyên danh sách thẻ và contract API, thêm trace answer_verification.
 - Ghi generation_mode=verified_template khi thay câu, gemini.status=called nếu model thực sự được gọi; evaluator không tính template là câu LLM, bổ sung thống kê verified_template_answers và lý do thay thế JSON/CSV. Không coi việc không phát hiện mâu thuẫn là chứng minh faithfulness.
 - Giới hạn: S1 mới kiểm tra số tiền có đơn vị nhận diện được và exact SKU; chưa xác minh gán giá đúng từng sản phẩm, giá bằng chữ, ngữ nghĩa, toàn bộ stock/size/chính sách hoặc hallucination khác. Có thể thay câu vô hại khi nhắc ngân sách chưa khớp giá; cần đo tỷ lệ thay thế và rà tay. Chưa chạy lại RAGAS. Thêm test mock/offline; chờ CI.
+- Xác nhận mốc `f55ee4e`: Windows **468 passed, 26 subtests passed** (91,78 giây); verifier **16 passed** (2,11 giây); GitHub Actions 47748580550 PASS.
 - Không chỉnh frontend, dữ liệu seed, nhãn hay artifact lịch sử.
 
 ## 2026-12-07 — Vòng R2: benchmark retrieval production offline
@@ -50,7 +58,7 @@
 | P | SKU, outfit, evidence và evaluator | Kiểm thử chức năng PASS; generation chưa đo lại |
 | Q | Nhận diện câu cần hỏi lại | v4 22/22; 444 test PASS, CI PASS |
 | R | Retrieval/ranking, ràng buộc catalog | R1/R2 PASS; full 182 mẫu, cap ablation có lợi |
-| S | Kiểm chứng câu trả lời Gemini | S1 giá/SKU đã thêm; chờ kiểm thử |
+| S | Kiểm chứng câu trả lời Gemini | S1 PASS; S2 mở rộng verifier và cohort template, chờ CI |
 | T | Golden set và phương pháp chấm | Kế hoạch; không chỉnh nhãn để tăng điểm |
 | U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |
 | V | Rà soát backend, bảo mật, tài liệu niên luận | Kế hoạch |

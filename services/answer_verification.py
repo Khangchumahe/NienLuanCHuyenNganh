@@ -78,6 +78,59 @@ def _sku_template(stock):
     return f"Mình chưa xác nhận được tồn kho của mã SKU {sku}."
 
 
+def _named_stock_template(stock):
+    status = stock.get("status")
+    if status in ("NO_MATCH", "NO_VARIANT"):
+        # The public lookup supplies a server-generated explanation.
+        return stock.get("message") or "Mình chưa tìm thấy biến thể bạn hỏi."
+    variants = stock.get("variants") or []
+    if status not in ("IN_STOCK", "OUT_OF_STOCK") or not variants:
+        return "Mình chưa xác nhận được tồn kho của mẫu bạn hỏi."
+    lines = ["Tồn kho theo dữ liệu cửa hàng:"]
+    for variant in variants[:8]:
+        quantity = int(variant["stock_quantity"])
+        label = f"{variant['name']} — màu {variant['color']}, size {variant['size']}"
+        availability = f"còn {quantity} chiếc" if quantity > 0 else "hết hàng"
+        lines.append(f"• {label}: {availability}.")
+    if len(variants) > 8:
+        lines.append("Bạn cho mình màu hoặc size cụ thể để kiểm tra thêm các biến thể khác nhé.")
+    return "\n".join(lines)
+
+
+def _product_amounts(product):
+    return {amount for field in ("price", "discount_price")
+            if (amount := _amount(product.get(field))) is not None}
+
+
+def _has_named_price_conflict(answer, products):
+    """Check explicit lines of the form '<exact product name>: <price>'.
+
+    Do not infer entity attribution for free prose or a line naming more than
+    one product. A price from a different retrieved product cannot validate
+    an explicitly attributed price.
+    """
+    names = {}
+    for product in products:
+        name = str(product.get("name") or "").strip()
+        if name:
+            names.setdefault(name.casefold(), set()).update(_product_amounts(product))
+    for line in answer.splitlines():
+        line = line.strip().lstrip("•*- ").strip()
+        line = re.sub(r"^\d+[.)]\s+", "", line)
+        line = line.replace("**", "")
+        for name, allowed in sorted(names.items(), key=lambda item: -len(item[0])):
+            match = re.match(re.escape(name) + r"\s*[:—–-]\s*(.+)$", line, re.IGNORECASE)
+            if not match:
+                continue
+            tail = match[1]
+            if any(other in tail.casefold() for other in names):
+                break  # ambiguous multiple-product comparison
+            if any(amount not in allowed for amount in money_claims(tail)):
+                return True
+            break
+    return False
+
+
 def verify_catalog_answer(answer, evidence):
     """Return text and non-sensitive provenance; no network or second model call."""
     context = evidence.get("answer_context") or {}
@@ -86,6 +139,10 @@ def verify_catalog_answer(answer, evidence):
         # Exact SKU lookup is fully structured; render the authoritative fact
         # rather than attempting to recognize every paraphrase of a stock claim.
         return _sku_template(stock), {"status": "replaced", "reasons": ["exact_sku_template"]}
+    if isinstance(stock, dict) and stock.get("status") in (
+        "IN_STOCK", "OUT_OF_STOCK", "NO_MATCH", "NO_VARIANT",
+    ):
+        return _named_stock_template(stock), {"status": "replaced", "reasons": ["named_stock_template"]}
     result = context.get("verified_search")
     outfit = False
     if not isinstance(result, dict):
@@ -93,19 +150,23 @@ def verify_catalog_answer(answer, evidence):
         outfit = True
     if not isinstance(result, dict):
         return answer, {"status": "not_applicable", "reasons": []}
+    products = result.get("products") or []
+    if not products and (result.get("status") in ("NO_MATCH", "OUT_OF_STOCK", "CLARIFY", "CLARIFY_GENDER")
+                         or (outfit and result.get("found") is False)):
+        return _catalog_template(result, outfit=outfit), {
+            "status": "replaced", "reasons": ["empty_catalog_template"],
+        }
     claims = list(money_claims(answer))
     if not claims:
         return answer, {"status": "no_explicit_price", "reasons": []}
-    allowed = set()
-    for row in result.get("products") or []:
-        for field in ("price", "discount_price"):
-            value = _amount(row.get(field))
-            if value is not None:
-                allowed.add(value)
+    allowed = set().union(*(_product_amounts(row) for row in products))
     if any(amount not in allowed for amount in claims):
         return _catalog_template(result, outfit=outfit), {
             "status": "replaced", "reasons": ["unsupported_price_amount"],
         }
-    # Membership in the price set is not proof that price/product attribution
-    # or other natural language claims are correct.
+    if _has_named_price_conflict(answer, products):
+        return _catalog_template(result, outfit=outfit), {
+            "status": "replaced", "reasons": ["misattributed_named_price"],
+        }
+    # Membership in the price set is not proof of general semantic correctness.
     return answer, {"status": "no_checked_conflict", "reasons": []}

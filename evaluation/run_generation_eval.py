@@ -192,6 +192,11 @@ def answer_provenance(mode, trace, provider_attempted):
     }
 
 
+def is_verified_template(row):
+    return (row.get("answer_source") == "rules_fallback"
+            and (row.get("answer_verification") or {}).get("status") == "replaced")
+
+
 def summarize_answer_sources(records):
     generated=[row for row in records if row.get('generation_done')]
     llm=sum(row.get('answer_source')=='llm' for row in generated)
@@ -199,8 +204,7 @@ def summarize_answer_sources(records):
     count=len(generated)
     return {'generated_samples':count,'llm_answers':llm,'rules_fallback_answers':fallback,
             'rules_answers':count-llm-fallback,
-            'verified_template_answers':sum((row.get('answer_verification') or {}).get('status')=='replaced'
-                                            for row in generated),
+            'verified_template_answers':sum(is_verified_template(row) for row in generated),
             'llm_fraction':llm/count if count else None,
             'rules_fallback_fraction':fallback/count if count else None}
 
@@ -221,14 +225,16 @@ def missing_by_sample(samples,records,judge):
 
 def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, judges, budget,
                     record_path, cache_path, resume=False, require_llm=False, judge_factory=None,
-                    sample_times=None, generation_signature=None, judge_signature=None):
+                    sample_times=None, generation_signature=None, judge_signature=None,
+                    judge_verified_templates=False):
     saved=load_checkpoint(record_path) if resume else []
     eligible_ids={sample['id'] for sample in samples}
     prior={row['id']:row for row in saved if row.get('id') in eligible_ids and row.get('mode')==mode
            and row.get('judge_model')==judge_model and row.get('golden_set_sha256')==golden_hash
            and row.get('generation_signature')==generation_signature
            and row.get('judge_signature')==judge_signature
-           and (mode=='rules' or row.get('answer_source')=='llm')}
+           and (mode=='rules' or row.get('answer_source')=='llm'
+                or (judge_verified_templates and is_verified_template(row)))}
     for row in prior.values():
         if mode=='rules':
             row.update(answer_provenance(mode, {}, False))
@@ -271,7 +277,8 @@ def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, j
             if require_llm and row['answer_source']!='llm':
                 stop_reason=f"{REQUIRE_LLM_STOP} ({id_})."
                 row['judge_status']='stopped_require_llm'
-            elif row['answer_source']=='rules_fallback':
+            elif row['answer_source']=='rules_fallback' and not (
+                    judge_verified_templates and is_verified_template(row)):
                 row['judge_status']='skipped_rules_fallback'
             elif judge=='off':
                 row['judge_status']='judge_off'
@@ -343,6 +350,8 @@ def main():
     parser.add_argument('--rpm',type=int,default=10)
     parser.add_argument('--mode',choices=['rules','auto','llm','direct'],default='rules')
     parser.add_argument('--judge',choices=['gemini','ollama','off'],default='off')
+    parser.add_argument('--judge-verified-templates',action='store_true',
+                        help='Chấm riêng template do verifier render; không gộp vào điểm LLM.')
     parser.add_argument('--resume',action='store_true')
     a=parser.parse_args()
     if a.sample is not None and a.sample<1:
@@ -355,6 +364,8 @@ def main():
         parser.error('--require-llm cần --mode auto, llm hoặc direct và không dùng --offline.')
     if a.mode=='llm':
         a.mode='auto'
+    if a.judge_verified_templates and (a.mode!='auto' or a.offline or a.judge=='off' or a.require_llm):
+        parser.error('--judge-verified-templates cần --mode auto và judge thật, không dùng cùng --require-llm.')
     if a.offline:
         if a.judge!='off':
             parser.error('--offline dùng --judge off.')
@@ -405,6 +416,8 @@ def main():
         generation_signature=digest([evaluation_source_signature(), seed_hash,
                                      a.mode, engine.model, engine.thinking_level, engine.analysis_tool_mode])
         judge_signature=evaluation_judge_signature(a.judge, judge_model)
+        if a.judge_verified_templates:
+            judge_signature=digest([judge_signature, 'judge-verified-templates-v1'])
         checkpoint=out/'generation_checkpoint.jsonl'
         records,stop_reason=collect_samples(
             samples,mode=a.mode,judge=a.judge,judge_model=judge_model,golden_hash=golden_hash,
@@ -412,6 +425,7 @@ def main():
             record_path=checkpoint,cache_path=out/'judge_cache.json',resume=a.resume,
             require_llm=a.require_llm,sample_times=sample_times,
             generation_signature=generation_signature,judge_signature=judge_signature,
+            judge_verified_templates=a.judge_verified_templates,
         )
     stamp=datetime.now().strftime('%Y%m%d_%H%M%S_%f');metrics='CHƯA ĐO' if a.judge=='off' else ('DỪNG VÌ HẠN MỨC' if stop_reason else 'see judge_scores; metric failures retained by type only')
     avg_input=sum(r.get('prompt_tokens_est',0) for r in records)/len(records) if records else 0
@@ -424,6 +438,7 @@ def main():
         'judge':a.judge,'judge_model':judge_model,'metrics':metrics,'random_seed':0,'rpm':a.rpm,'estimate':estimate,
         'average_tokens':{'input':avg_input,'output':avg_output},'stop_reason':stop_reason,
         'answer_sources':sources,'selected_sample_count':len(samples),'require_llm':a.require_llm,
+        'judge_verified_templates':a.judge_verified_templates,
         'generation_signature':generation_signature,'judge_signature':judge_signature,
         'processed_sample_count':len(sample_times),
         'average_sample_time_ms':round(sum(sample_times)/len(sample_times),2) if sample_times else None,
@@ -431,8 +446,11 @@ def main():
         'caveat':'SDK attempts include failed requests. Token totals include only usage supplied by the provider; null means unavailable.'}
     score_source='rules' if a.mode=='rules' else 'llm'
     score_rows=[row for row in records if row.get('answer_source')==score_source]
+    template_rows=[row for row in records if is_verified_template(row)]
     payload={'metadata':meta,'records':records,'judge_score_source':score_source,
              'judge_score_summary':summarize_scores(score_rows),
+             'verified_template_score_summary':summarize_scores(template_rows),
+             'verified_template_scoring_enabled':a.judge_verified_templates,
              'behavior_metrics':'CHƯA ĐO: reviewed expectations and ownership-isolation test data are required'}
     jf=out/f'generation_{stamp}.json';jf.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     cf=out/f'generation_{stamp}.csv';fields=['id','group','configuration','question','response','retrieved_contexts',
@@ -450,7 +468,8 @@ def main():
     if sources['rules_fallback_answers']:
         count,total=sources['rules_fallback_answers'],sources['generated_samples']
         print(f'CẢNH BÁO: {count}/{total} ({count/total:.1%}) câu trả lời từ rules_fallback. '
-              'Các câu này không gửi giám khảo và không tính vào điểm LLM.',file=sys.stderr)
+              ('Template kiểm chứng được chấm riêng; fallback khác không chấm. Không tính vào điểm LLM.'
+               if a.judge_verified_templates else 'Các câu này không gửi giám khảo và không tính vào điểm LLM.'),file=sys.stderr)
     return int(bool(stop_reason and stop_reason.startswith((REQUIRE_LLM_STOP,JUDGE_INIT_STOP))))
 
 
