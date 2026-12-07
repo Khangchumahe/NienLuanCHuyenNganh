@@ -70,7 +70,7 @@ def wait_ready(url, process, predicate, timeout=60):
     raise RuntimeError(f"Server not ready: {url}")
 
 def test_env(db, marker):
-    env = dict(os.environ)
+    env = {k:v for k,v in os.environ.items() if not k.startswith(('AURA_GATEWAY_','AURA_MOMO_','AURA_ZALOPAY_'))}
     for key in list(env):
         if key in {"GOOGLE_API_KEY","GEMINI_API_KEY","FLASK_SECRET_KEY","SECRET_KEY",
                    "ZALOPAY_KEY1","ZALOPAY_KEY2","MOMO_ACCESS_KEY","MOMO_SECRET_KEY",

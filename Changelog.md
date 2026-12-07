@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 — Sandbox: tương thích Dynamic QR và kiểm thử IPN
+
+- Bổ sung form-encoded ZaloPay, QR từ order_url nếu qr_code thiếu theo tài liệu chính thức, callback type=1; từ chối signature sai định dạng. Không hiện link/QR nếu merchant cấu hình đã mất/đổi; no-store API; giữ thông báo đối soát qua reload. Runner loại env merchant, test mock transport; thêm test MoMo IPN wrong MAC/amount và duplicate. CI 060692c backend/frontend PASS, browser/full chưa xác nhận lúc ghi. Chờ CI bản mới, chưa kiểm thử merchant thật. Không merge.
+
 ## 2026-12-08 — Official sandbox candidate: QR, hosted checkout và đối soát
 
 - Baseline 963e9c6: CI frontend/backend/browser đều PASS. Theo yêu cầu user, thêm gateway MoMo captureWallet và ZaloPay v2 create/query, sandbox host cố định, opt-in development, merchant env riêng, HTTPS callback/return, không production. QR tạo SVG cục bộ từ dữ liệu nhà cung cấp; thiếu QR thì chỉ hiện hosted checkout. Không fake QR/PAID. Migration 009 gateway_attempts + trigger, atomic settle, bảo vệ stock khỏi simulator/cancel/expiry/refund; trạng thái không rõ giữ khóa để đối soát (chưa hỗ trợ release/refund provider). React có vùng sandbox riêng và link redirect, query thủ công; simulator vẫn hoạt động cho đơn chưa mở gateway. Tests mock transport, không dùng credentials thật; chưa có merchant/tunnel và live sandbox evidence. Chờ CI, không merge hoặc sửa backend frozen/checkpoint.

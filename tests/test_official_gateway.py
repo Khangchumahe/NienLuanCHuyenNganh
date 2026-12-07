@@ -1,4 +1,5 @@
 """Contract tests: fake transport only, no requests to live sandbox."""
+from contextlib import closing
 import hashlib
 import hmac
 import json
@@ -40,7 +41,8 @@ def test_create_query_exclusive_and_idempotent(monkeypatch,provider):
                         "payUrl":"https://test-payment.momo.vn/v2/gateway/pay?id=test","qrCodeUrl":"sandbox-test-payload"}
             raw="|".join(str(body[k]) for k in ("app_id","app_trans_id","app_user","amount","app_time","embed_data","item"))
             assert body["mac"]==sign("key1",raw)
-            return {"return_code":1,"order_url":"https://sbgateway.zalopay.vn/pay?id=test","qr_code":"sandbox-test-payload"}
+            # Older/specific merchant responses may contain only the hosted URL.
+            return {"return_code":1,"order_url":"https://sbgateway.zalopay.vn/pay?id=test"}
         if p=="momo":
             raw="accessKey=access&orderId={orderId}&partnerCode={partnerCode}&requestId={requestId}".format(**body)
             assert body["signature"]==sign("secret",raw)
@@ -83,14 +85,14 @@ def test_timeout_lock_and_invalid_callback(monkeypatch):
     assert client.post(path+"/start",json={"provider":"zalopay"},headers=HEADERS).json["gateway"]["state"]=="UNKNOWN"
     assert len(calls)==1
     assert client.post("/payment/gateway/callback/zalopay",json={"data":"{}","mac":"wrong"}).json["return_code"]==-1
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn:
         row=dict(conn.execute("SELECT * FROM gateway_attempts WHERE order_id=?",(order["order_id"],)).fetchone())
     data=json.dumps({"app_id":123,"app_trans_id":row["provider_order_id"],"amount":row["amount"]+1,"zp_trans_id":9})
-    assert client.post("/payment/gateway/callback/zalopay",json={"data":data,"mac":sign("key2",data)}).json["return_code"]!=1
+    assert client.post("/payment/gateway/callback/zalopay",json={"data":data,"mac":sign("key2",data),"type":1}).json["return_code"]!=1
     assert _stock(variant)==before-1
     data=json.dumps({"app_id":123,"app_trans_id":row["provider_order_id"],"amount":row["amount"],"zp_trans_id":9})
     for _ in range(2):
-        assert client.post("/payment/gateway/callback/zalopay",json={"data":data,"mac":sign("key2",data)}).json["return_code"]==1
+        assert client.post("/payment/gateway/callback/zalopay",json={"data":data,"mac":sign("key2",data),"type":1}).json["return_code"]==1
     assert client.get("/api/customer/orders/"+str(order["order_id"])).json["order"]["status"]=="PAID"
     assert _stock(variant)==before-1
 
@@ -104,3 +106,35 @@ def test_disabled_and_non_sandbox_url(monkeypatch):
     for url in ["https://payment.momo.vn/pay","https://test-payment.momo.vn.evil.test","https://test-payment.momo.vn@evil.test"]:
         with pytest.raises(gw.GatewayError):
             gw._url("momo",url)
+
+def test_momo_signed_ipn_duplicate_and_wrong_amount(monkeypatch):
+    configure(monkeypatch)
+    client,uid=_customer()
+    order,variant,before=_order(uid)
+    path="/api/payment/gateway/"+str(order["order_id"])
+    def transport(provider,action,body):
+        assert provider=="momo" and action=="create"
+        return {**{k:body[k] for k in ("partnerCode","orderId","requestId","amount")},
+                "resultCode":0,"payUrl":"https://test-payment.momo.vn/v2/gateway/pay?id=test"}
+    monkeypatch.setattr(gw,"_post",transport)
+    r=client.post(path+"/start",json={"provider":"momo"},headers=HEADERS)
+    assert r.status_code==200 and r.json["gateway"]["qr_image"] is None
+    with closing(get_db_connection()) as conn:
+        row=dict(conn.execute("SELECT * FROM gateway_attempts WHERE order_id=?",(order["order_id"],)).fetchone())
+    data={"amount":row["amount"],"extraData":"","message":"Success","orderId":row["provider_order_id"],
+          "orderInfo":"AURA sandbox "+row["provider_order_id"],"orderType":"momo_wallet","partnerCode":"MOCK",
+          "payType":"qr","requestId":row["request_id"],"responseTime":123456789,"resultCode":0,"transId":123}
+    def signature(payload):
+        raw=("accessKey=access&amount={amount}&extraData={extraData}&message={message}&orderId={orderId}"
+             "&orderInfo={orderInfo}&orderType={orderType}&partnerCode={partnerCode}&payType={payType}"
+             "&requestId={requestId}&responseTime={responseTime}&resultCode={resultCode}&transId={transId}").format(**payload)
+        return sign("secret",raw)
+    endpoint="/payment/gateway/callback/momo"
+    assert client.post(endpoint,json={**data,"signature":"wrong"}).status_code==403
+    wrong={**data,"amount":data["amount"]+1}
+    assert client.post(endpoint,json={**wrong,"signature":signature(wrong)}).status_code==409
+    assert client.get("/api/customer/orders/"+str(order["order_id"])).json["order"]["status"]=="PENDING_PAYMENT"
+    for _ in range(2):
+        assert client.post(endpoint,json={**data,"signature":signature(data)}).status_code==204
+    assert client.get("/api/customer/orders/"+str(order["order_id"])).json["order"]["status"]=="PAID"
+    assert _stock(variant)==before-1

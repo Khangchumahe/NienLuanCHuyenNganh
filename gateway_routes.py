@@ -5,7 +5,9 @@ from services import official_gateway as gateway
 def register_gateway_routes(app,require_login,require_customer_payment):
     def respond(fn):
         try:
-            return jsonify(success=True, **fn())
+            response=jsonify(success=True, **fn())
+            response.headers["Cache-Control"]="no-store"
+            return response
         except gateway.GatewayError as exc:
             return jsonify(success=False,error=str(exc)),exc.status
 

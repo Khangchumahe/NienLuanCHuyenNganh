@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {readGateway,startGateway,reconcileGateway} from '../lib/gatewayApi';
 import {formatVnd} from '../lib/catalogApi';
 const names={momo:'MoMo',zalopay:'ZaloPay'};
-export default function GatewayPanel({order,csrfToken,authBusy,onBusy,onReload}){
+export default function GatewayPanel({order,csrfToken,authBusy,onBusy,onReload,onResult}){
   const id=order.id;
   const [state,setState]=useState(null),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const lock=useRef(false);
@@ -20,8 +20,8 @@ export default function GatewayPanel({order,csrfToken,authBusy,onBusy,onReload})
     lock.current=true;setBusy(true);onBusy(true);setNotice('');
     try{
       if(provider)await startGateway(id,provider,csrfToken);
-      else {const r=await reconcileGateway(id,csrfToken);setNotice(r.verified?'Backend đã xác minh giao dịch.':'Chưa có xác nhận thành công từ nhà cung cấp.');}
-    }catch(e){setNotice(e.message);}
+      else {const r=await reconcileGateway(id,csrfToken);onResult(r.verified?'Backend đã xác minh giao dịch.':'Chưa có xác nhận thành công từ nhà cung cấp.');}
+    }catch(e){setNotice(e.message);onResult(e.message);}
     finally{lock.current=false;setBusy(false);onBusy(false);setRevision(n=>n+1);onReload();}
   }
   return <section className="card mt-6 p-5 sm:p-6" aria-label="Cổng thanh toán sandbox chính thức">
@@ -31,7 +31,7 @@ export default function GatewayPanel({order,csrfToken,authBusy,onBusy,onReload})
       <p className="mt-4 font-semibold">{names[gateway.provider]} Sandbox · {formatVnd(gateway.amount)}</p>
       <p className="mt-2 text-sm">Trạng thái đối soát: {gateway.state}. Không chuyển PAID chỉ vì trình duyệt quay về.</p>
       {gateway.qr_image&&gateway.state==='OPEN'&&<div className="mt-4 max-w-xs rounded border bg-white p-3"><img className="w-full" src={gateway.qr_image} alt={'QR thanh toán sandbox '+names[gateway.provider]}/><p className="text-xs mt-2">Quét bằng ứng dụng thử nghiệm của nhà cung cấp.</p></div>}
-      {gateway.state==='OPEN'&&!gateway.qr_image&&<p className="mt-3 text-sm">Nhà cung cấp không trả QR khả dụng; mở trang thanh toán riêng để sử dụng QR hoặc phương thức test được hỗ trợ.</p>}
+      {gateway.state==='OPEN'&&!gateway.qr_image&&<p className="mt-3 text-sm">Chưa có QR khả dụng. Nếu cổng đã được cấu hình, mở trang thanh toán riêng; nếu cấu hình merchant thay đổi, hãy khôi phục cấu hình ban đầu để đối soát.</p>}
       {gateway.pay_url&&gateway.state==='OPEN'&&<a className="btn-primary mt-4 inline-flex" href={gateway.pay_url} rel="noreferrer">Chuyển đến {names[gateway.provider]} Sandbox</a>}
       <p className="mt-3 text-sm">Sau khi thanh toán trên cổng thử nghiệm, quay lại đây và kiểm tra kết quả. Đơn được khóa cho đến khi xác minh; không hủy/hoàn tiền nội bộ.</p>
       {gateway.state!=='VERIFIED'&&<button type="button" className="btn-outline mt-3" disabled={disabled} onClick={()=>run(null)}>Kiểm tra kết quả sandbox</button>}

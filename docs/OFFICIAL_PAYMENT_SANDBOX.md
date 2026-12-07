@@ -38,3 +38,6 @@ Mỗi đơn chỉ mở một attempt. Nếu timeout, bị từ chối, hết h�
 Chưa kiểm thử mạng thật; tests mock transport độc lập, không gọi nhà cung cấp. Đây là candidate cho demo sandbox, chưa production.
 
 Tài liệu: https://developers.momo.vn/v3/docs/payment/api/wallet/onetime/ ; https://developers.momo.vn/v3/docs/payment/api/payment-api/query/ ; https://docs.zalopay.vn/docs/specs/order-create/ ; https://docs.zalopay.vn/vi/docs/specs/order-query/ ; https://docs.zalopay.vn/docs/developer-tools/knowledge-base/callback/
+
+## Bổ sung tương thích
+ZaloPay sử dụng form-encoded transport và nếu không trả qr_code, tạo QR từ chính order_url theo hướng dẫn Dynamic QR: https://docs.zalopay.vn/vi/docs/guides/payment-acceptance/qrcode/dynamic-qr/ . MoMo không tự tạo QR khi qrCodeUrl thiếu. Callback ZaloPay type=1, HMAC key2; MoMo kiểm tra IPN fields và HMAC. Runner test loại bỏ env merchant. Nếu cấu hình merchant bị tắt hoặc đổi, không hiện QR/link cũ; khôi phục merchant ban đầu để đối soát. Không giả lập QR.

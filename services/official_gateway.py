@@ -11,10 +11,11 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from database.db import get_db_connection
@@ -86,8 +87,12 @@ class _NoRedirect(HTTPRedirectHandler):
 
 def _post(provider, action, payload):
     # Fixed provider endpoints, TLS certificate verification, no redirects/retries.
-    req = Request(ENDPOINTS[provider]+action, data=json.dumps(payload,ensure_ascii=False).encode(),
-                  headers={"Content-Type":"application/json","Accept":"application/json"}, method="POST")
+    # ZaloPay's documented quickstart uses form-encoded create/query;
+    # MoMo uses JSON. Neither transport follows redirects.
+    data = urlencode(payload).encode() if provider=="zalopay" else json.dumps(payload,ensure_ascii=False).encode()
+    content_type = "application/x-www-form-urlencoded" if provider=="zalopay" else "application/json"
+    req = Request(ENDPOINTS[provider]+action, data=data,
+                  headers={"Content-Type":content_type,"Accept":"application/json"}, method="POST")
     try:
         with build_opener(_NoRedirect()).open(req, timeout=35) as response:
             raw=response.read(262145)
@@ -126,7 +131,8 @@ def public_attempt(row):
     if not row:
         return None
     # Do not return raw provider responses, keys, or callback data.
-    opened=row["state"]=="OPEN"
+    cfg=configuration(row["provider"])
+    opened=row["state"]=="OPEN" and cfg and cfg["merchant"]==row["merchant_id"]
     return {"provider":row["provider"],"state":row["state"],"amount":row["amount"],
             "pay_url":_url(row["provider"],row["pay_url"]) if opened and row["pay_url"] else None,
             "qr_image":_qr(row["qr_payload"]) if opened else None}
@@ -202,7 +208,8 @@ def start(order_id, uid, provider):
             if type(response.get("return_code")) is not int or response["return_code"]!=1:
                 raise GatewayError("ZaloPay chưa xác nhận tạo giao dịch. Cần đối soát.",502)
             url=_url(provider,response.get("order_url"))
-            qr=response.get("qr_code")
+            # Official dynamic QR guide explicitly allows encoding order_url.
+            qr=response.get("qr_code") or url
         # Only encode provider-issued QR data, never fabricate a payment QR.
         if not isinstance(qr,str) or not 1<=len(qr.encode("utf-8"))<=1500:
             qr=None
@@ -287,13 +294,15 @@ def callback(provider, data):
         except KeyError:
             raise GatewayError("Callback thiếu trường.",400) from None
         signature=data.get("signature")
-        if not isinstance(signature,str) or not hmac.compare_digest(signature,expected) or data.get("partnerCode")!=cfg["merchant"]:
+        if not isinstance(signature,str) or not re.fullmatch(r"[0-9a-f]{64}",signature) or not hmac.compare_digest(signature,expected) or data.get("partnerCode")!=cfg["merchant"]:
             raise GatewayError("Chữ ký callback không hợp lệ.",403)
         ident=data.get("orderId")
     else:
         raw,signature=data.get("data"),data.get("mac")
-        if not isinstance(raw,str) or not isinstance(signature,str) or not hmac.compare_digest(signature,_mac(cfg["key2"],raw)):
+        if not isinstance(raw,str) or not isinstance(signature,str) or not re.fullmatch(r"[0-9a-f]{64}",signature) or not hmac.compare_digest(signature,_mac(cfg["key2"],raw)):
             raise GatewayError("MAC callback không hợp lệ.",403)
+        if type(data.get("type")) is not int or data["type"]!=1:
+            raise GatewayError("Chỉ nhận callback đơn hàng.",400)
         try:
             data=json.loads(raw)
         except ValueError:
