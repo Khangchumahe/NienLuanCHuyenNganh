@@ -7,6 +7,7 @@
 - Thêm 9 ca test offline. Hướng dẫn smoke 4 mẫu trên cohort 94 và judge Ollama, sau đó mới mở rộng. Chưa chạy model thật; không có điểm RAGAS mới. Frontend/nhãn gốc không đổi.
 - Xác nhận mốc `c7ec23b`: Windows **502 passed, 26 subtests passed** (143,63 giây); U1 **9 passed** (3,44 giây); GitHub Actions 47757312589 PASS. Selfcheck .venv-eval PASS, RAGAS 0.2.15 và LlamaIndex Core 0.12.52 đúng pin, không thiếu API. Cảnh báo Pydantic UnsupportedFieldAttributeWarning không làm selfcheck thất bại.
 - Blocker U1 smoke thật: PowerShell không nhận lệnh `ollama`, vị trí mặc định `%LOCALAPPDATA%\Programs\Ollama\ollama.exe` không tồn tại. Cần xác nhận/cài Ollama Windows runtime, model judge và embedding riêng, kiểm tra API local trước khi chấm. Chưa đo điểm mới; không đổi dependency Python chỉ vì cảnh báo trên.
+- Cập nhật môi trường U1 ngày 07/12: người dùng đã cài Ollama Windows thành công, `ollama list` có `qwen2.5:7b` (4,7 GB, ID 845dbda0ea48) và `bge-m3:latest` (1,2 GB, ID 790764642607). Máy i7-10750H 6C/12T, RAM 15,84 GB, GTX 1650 Ti 4096 MiB VRAM. Blocker cài runtime/model đã giải quyết; cần xác nhận inference chat/embedding và smoke RAGAS 4 mẫu. Dự kiến CPU/GPU hybrid; chưa đo tốc độ, metric hay xác nhận Gemini thật. Không thay mã nguồn, dữ liệu hoặc frontend.
 
 ## 2026-12-07 — Vòng T2: cohort generation không trùng và mẫu số đánh giá
 
