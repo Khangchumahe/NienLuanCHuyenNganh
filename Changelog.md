@@ -1,9 +1,15 @@
 # Changelog
 
+## 2026-12-07 — Vòng U2.2: phân tích smoke và chấm lại metric độc lập
+
+- Đọc artifact U1 do nhóm cung cấp. LLM: faithfulness 1.0 (N=1), relevancy 0.3925277904 (N=2), recall 0.75 (N=2), correctness 3.5/5 (N=2). Verified template: faithfulness 1.0 (N=2), relevancy 0.6427570594 (N=2), recall 0.5 (N=2), correctness 2.5/5 (N=2). Coverage 15/16 metric, 3/4 mẫu đủ 4 metric. Không gộp cohort hoặc so sánh A/B vì khác câu hỏi và N nhỏ.
+- Product_search-01 bị verifier thay do unsupported_price_amount, 2 sản phẩm nữ cotton giá đúng evidence nhưng reference chỉ một mẫu nam; không biết câu trước thay, cần rà reference/filter giới tính. Inventory-01 exact SKU tồn 13 đúng evidence/reference nhưng correctness 3/5. Size_advice-01 M đúng, giá đúng, câu giữ hàng cần rà chức năng. Outfit-01 tên/giá 3 quần khớp evidence, faithfulness null (TimeoutError), relevancy 0 thật, recall .5, correctness 4. Không tự sửa điểm hoặc nhãn.
+- Thêm replay_judge_metric.py: đọc câu trả lời/context/reference đã lưu, chấm đúng một metric bằng Ollama loopback, không sinh lại Gemini/không seed DB, output riêng chứa source hash, cấu hình, điểm gốc và điểm diagnostic. Không tự gộp kết quả. Thêm lựa chọn metric cho judge_one, mặc định vẫn 4 metric. 4 test offline, chờ CI. Chưa khẳng định timeout hay điểm 0 đã được khắc phục.
+
 ## 2026-12-07 — Vòng U2.1: smoke thật và dừng an toàn khi Gemini hết quota
 
 - Smoke local U1 4 mẫu cohort 94 (hash d064fceaafec6dad0ab04a0e66f60c7bba04a5ec26392d116f874cbfa6974d9a), auto Gemini + Ollama qwen2.5:7b/bge-m3, timeout 180s, cap chung 80, RPM 10. Kết thúc không có stop_reason: 4/4 sinh, 2 LLM và 2 verified template (không gộp vào điểm LLM). 44 lượt transport: Gemini 8, Ollama 36, retry 0; elapsed 1425,859s, trung bình 355205,19ms/mẫu. Thiếu faithfulness outfit-01, 15/16 metric slot có giá trị theo metadata; chưa nhận JSON chi tiết nên chưa xác nhận mean/N hợp lệ từng cohort. Có cảnh báo async generator/cancel scope khi đóng stream HTTP; chưa quy nguyên nhân cho metric thiếu. Artifact local generation_20261207_134034_036205.json/.csv giữ nguyên.
-- Thêm cờ tùy chọn --stop-on-gemini-quota cho mode auto: nếu production bắt HTTP 429 và trả fallback, evaluator đánh dấu mẫu chưa sinh, dừng, ghi checkpoint; --resume giữ câu LLM/template đã chấm và chạy lại mẫu bị quota. Guard yêu cầu key từ môi trường khi bật cờ; không đổi key tự động, không lưu secret, không lách hạn mức project. Giữ nguyên hành vi production và mặc định evaluator khi không bật cờ. 3 test offline, chờ CI.
+- Thêm cờ tùy chọn --stop-on-gemini-quota cho mode auto: nếu production bắt HTTP 429 và trả fallback, evaluator đánh dấu mẫu chưa sinh, dừng, ghi checkpoint; --resume giữ câu LLM/template đã chấm và chạy lại mẫu bị quota. Guard yêu cầu key từ môi trường khi bật cờ; không đổi key tự động, không lưu secret, không lách hạn mức project. Giữ nguyên hành vi production và mặc định evaluator khi không bật cờ. 3 test offline. Xác nhận `c173577`: Windows 505 passed, 26 subtests passed (149,27 giây), U2.1 3 passed (0,99 giây), GitHub Actions 47766124358 PASS.
 - Chữ ký source đổi khi sửa evaluator: không resume vào thư mục smoke U1 bằng commit mới. Dùng thư mục mới cho cohort kế tiếp. Chưa chấm full 94, chưa sửa frontend, ground truth hay báo cáo cũ.
 
 ## 2026-12-07 — Vòng U1: cô lập lỗi metric và chuẩn bị smoke judge thật

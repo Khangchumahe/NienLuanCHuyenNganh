@@ -136,7 +136,10 @@ def score_metric(row, name, evaluate_metric, budget):
         errors[name] = type(exc).__name__
 
 
-def judge_one(row,llm,embeddings,llama_llm,budget):
+def judge_one(row,llm,embeddings,llama_llm,budget,*,selected_metrics=None):
+    selected=set(METRICS if selected_metrics is None else selected_metrics)
+    if not selected or selected.difference(METRICS):
+        raise ValueError('Invalid metric selection.')
     from ragas import EvaluationDataset,evaluate
     from ragas.metrics import Faithfulness,ResponseRelevancy,LLMContextRecall
     from ragas.run_config import RunConfig
@@ -145,6 +148,8 @@ def judge_one(row,llm,embeddings,llama_llm,budget):
     ragas_metrics=[Faithfulness(llm=llm),ResponseRelevancy(llm=llm,embeddings=embeddings),
         LLMContextRecall(llm=llm)]
     for name,metric in zip(METRICS,ragas_metrics):
+        if name not in selected:
+            continue
         def run_metric():
             scored=evaluate(dataset=data,metrics=[metric],llm=llm,embeddings=embeddings,
                             show_progress=False,raise_exceptions=True,
@@ -158,7 +163,8 @@ def judge_one(row,llm,embeddings,llama_llm,budget):
         result=CorrectnessEvaluator(llm=llama_llm).evaluate(
             query=row['question'],response=row['response'],contexts=row['retrieved_contexts'],reference=row['reference_answer'])
         return result.score
-    score_metric(row,'llama_correctness',correctness,budget)
+    if 'llama_correctness' in selected:
+        score_metric(row,'llama_correctness',correctness,budget)
 
 
 def estimate_call_plan(samples, mode, judge, cap):

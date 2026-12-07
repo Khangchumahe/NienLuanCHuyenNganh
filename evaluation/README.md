@@ -111,3 +111,11 @@ RPM và cap dùng chung transport Gemini/Ollama, không phải 80 request Gemini
 ## 13. Tạm dừng Gemini quota (U2.1)
 
 Bật `--stop-on-gemini-quota` cùng `--mode auto --judge ollama --judge-verified-templates` để dừng khi Gemini trả HTTP 429, kể cả nếu chatbot đã bắt lỗi và trả local fallback. Mẫu quota không được tính là sinh thành công; các mẫu LLM/template trước đó và điểm hoàn tất giữ trong checkpoint. Khi quota hợp lệ trở lại hoặc thay thông tin xác thực được phép, chạy lại cùng lệnh/cấu hình/thư mục với `--resume`. Không thay model/seed/golden/timeout giữa các lượt resume; trần lượt gọi tính theo phiên chạy, cần đối chiếu quota project thực tế. Không tự động xoay key để vượt hạn mức. Không in/lưu key; quota Gemini tính theo project. Dùng thư mục mới khi thay source signature, giữ artifact smoke U1 cũ. Cờ này chỉ bắt HTTP 429 tường minh, không đảm bảo nhận diện mọi lỗi quota bị che mất mã trạng thái; không sửa production. Chưa kết luận mean từ metadata smoke.
+
+## 14. Chẩn đoán lại metric trên artifact đã lưu (U2.2)
+
+Dùng .venv-eval, Ollama loopback và EVAL_OLLAMA_MODEL=qwen2.5:7b, EVAL_EMBEDDING_MODEL=bge-m3. Không cần Gemini key hoặc DB. Có thể thử timeout 300 giây riêng cho diagnostic. Ví dụ:
+
+    python evaluation/replay_judge_metric.py --source evaluation/results/u1_smoke/generation_20261207_134034_036205.json --sample-id outfit-01 --metric faithfulness --output evaluation/results/u2_diagnostics/outfit_faithfulness.json --max-llm-calls 16 --rpm 10
+
+Chỉ chấm metric được chọn trên answer/context/reference lưu trước đó; báo original_score và diagnostic_score, hash nguồn và chữ ký/cấu hình mới. Không ghi đè output cũ hoặc tự trộn điểm mới vào bảng smoke. Có thể thử riêng response_relevancy với output khác; giá trị 0 là điểm đã đo, không phải missing. Không dùng diagnostic để chọn điểm cao nhất. Nếu đổi timeout/model/source, ghi rõ khác giao thức. Không sửa nhãn gốc.
