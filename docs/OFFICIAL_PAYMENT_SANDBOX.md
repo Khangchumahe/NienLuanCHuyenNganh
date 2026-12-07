@@ -41,3 +41,16 @@ Tài liệu: https://developers.momo.vn/v3/docs/payment/api/wallet/onetime/ ; ht
 
 ## Bổ sung tương thích
 ZaloPay sử dụng form-encoded transport và nếu không trả qr_code, tạo QR từ chính order_url theo hướng dẫn Dynamic QR: https://docs.zalopay.vn/vi/docs/guides/payment-acceptance/qrcode/dynamic-qr/ . MoMo không tự tạo QR khi qrCodeUrl thiếu. Callback ZaloPay type=1, HMAC key2; MoMo kiểm tra IPN fields và HMAC. Runner test loại bỏ env merchant. Nếu cấu hình merchant bị tắt hoặc đổi, không hiện QR/link cũ; khôi phục merchant ban đầu để đối soát. Không giả lập QR.
+
+## Chạy callback relay trên Windows
+Trong Terminal riêng (đã cài requirements):
+```powershell
+cd D:\NienLuan_frontend
+python scripts/run_gateway_callback_proxy.py
+```
+Tạo HTTPS tunnel chỉ tới port 5001, ví dụ ngrok với tài khoản của bạn:
+```powershell
+ngrok http 5001
+```
+Sao chép HTTPS origin mà ngrok cấp vào AURA_GATEWAY_CALLBACK_BASE trong Terminal Flask. Không tunnel port 5000 hoặc 5173. Relay chỉ forward hai callback POST về localhost:5000; return GET chuyển về React localhost:5173, bỏ toàn bộ query. Các API/auth/admin khác trả 404. Nếu dùng domain triển khai khác, dùng reverse proxy riêng theo mục đầu.
+Playwright thêm hai scenario momo_hosted_gateway_mock và zalopay_hosted_gateway_mock, kiểm tra QR SVG, hosted href, resume, ẩn simulator và query PAID từ Flask/SQLite với transport synthetic riêng trong child process. Không click/scan QR fixture, không kết nối nhà cung cấp, không đánh đồng với live sandbox.

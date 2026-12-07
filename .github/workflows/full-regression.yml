@@ -9,6 +9,7 @@ on:
       - 'docs/INTEGRATION_READINESS.md'
       - 'services/official_gateway.py'
       - 'gateway_routes.py'
+      - 'scripts/run_gateway_callback_proxy.py'
 permissions:
   contents: read
 jobs:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 — Sandbox demo: callback-only relay và browser mock
+
+- Thêm script callback relay localhost:5001 (Waitress, chỉ hai POST callback và GET return, không public API/auth/admin; forward cố định localhost:5000, không header/cookie, giới hạn body, no-store), hướng dẫn HTTPS tunnel riêng. Test relay chặn route sai và redirect giả. Thêm 2 Playwright scenario hosted gateway mock trong isolated E2E child, kiểm tra QR thật về kỹ thuật render, href, resume, query, kho và ẩn simulator; không giao dịch provider, không QR thật. Tổng 20 E2E dự kiến. Không đổi merchant hay dữ liệu, không merge. Chờ CI.
+
 ## 2026-12-08 — Sandbox: tương thích Dynamic QR và kiểm thử IPN
 
 - Bổ sung form-encoded ZaloPay, QR từ order_url nếu qr_code thiếu theo tài liệu chính thức, callback type=1; từ chối signature sai định dạng. Không hiện link/QR nếu merchant cấu hình đã mất/đổi; no-store API; giữ thông báo đối soát qua reload. Runner loại env merchant, test mock transport; thêm test MoMo IPN wrong MAC/amount và duplicate. CI 060692c backend/frontend PASS, browser/full chưa xác nhận lúc ghi. Chờ CI bản mới, chưa kiểm thử merchant thật. Không merge.

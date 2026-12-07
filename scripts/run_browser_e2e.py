@@ -43,6 +43,26 @@ ensure_schema()
 static=db.parent/'static'
 assert seed_catalog(db,write_index_html=False,image_dir=static/'images/demo-products')['inserted']==150
 from app import app
+# Only inside this isolated E2E child process. No real merchant or network.
+from services import official_gateway as gateway
+gateway.configuration=lambda p: {"merchant":"MOCK" if p=="momo" else "123","key1":"fixture-key1","key2":"fixture-key2","callback":"https://merchant.example.test","frontend":"http://127.0.0.1:5517"} if p in ("momo","zalopay") else None
+fixture_amounts={}
+def fixture_gateway(provider,action,body):
+    if provider=="momo":
+        ident=body["orderId"]
+        if action=="create":
+            fixture_amounts[ident]=body["amount"]
+            return {**{k:body[k] for k in ("partnerCode","orderId","requestId","amount")},"resultCode":0,"payUrl":"https://test-payment.momo.vn/v2/gateway/pay?fixture=1","qrCodeUrl":"AURA-E2E-SYNTHETIC-NOT-SCANNABLE-PAYMENT"}
+        assert action=="query"
+        return {**{k:body[k] for k in ("partnerCode","orderId","requestId")},"resultCode":0,"amount":fixture_amounts[ident],"transId":901}
+    assert provider=="zalopay"
+    ident=body["app_trans_id"]
+    if action=="create":
+        fixture_amounts[ident]=body["amount"]
+        return {"return_code":1,"order_url":"https://sbgateway.zalopay.vn/pay?fixture=1"}
+    assert action=="query"
+    return {"return_code":1,"is_processing":False,"amount":fixture_amounts[ident],"zp_trans_id":902}
+gateway._post=fixture_gateway
 app.static_folder=str(static)
 @app.get('/api/e2e-ready')
 def e2e_ready():
@@ -799,6 +819,30 @@ class Suite:
         self.goto(p,"/product/"+str(pid))
         self.expect(add).to_have_attribute("aria-pressed","false")
 
+    def hosted_gateway_ui(self,provider):
+        p=self.new_page()
+        self.login_api(p,self.register_api(p))
+        order,variant,before=self.create_order(p)
+        label="MoMo" if provider=="momo" else "ZaloPay"
+        path="/api/payment/gateway/"+str(order["order_id"])
+        section=p.get_by_role("region",name="Cổng thanh toán sandbox chính thức")
+        self.expect(section.get_by_role("button",name="Tạo QR / thanh toán "+label+" Sandbox",exact=True)).to_be_visible()
+        p.once("dialog",lambda d:d.accept())
+        self.click_response(p,path+"/start",section.get_by_role("button",name="Tạo QR / thanh toán "+label+" Sandbox",exact=True),200)
+        qr=section.get_by_role("img",name="QR thanh toán sandbox "+label,exact=True)
+        self.expect(qr).to_be_visible()
+        self.expect(qr).to_have_attribute("src",re.compile(r"^data:image/svg\+xml;base64,"))
+        assert qr.evaluate("(img) => img.complete && img.naturalWidth > 0")
+        url="https://test-payment.momo.vn/v2/gateway/pay?fixture=1" if provider=="momo" else "https://sbgateway.zalopay.vn/pay?fixture=1"
+        self.expect(section.get_by_role("link",name="Chuyển đến "+label+" Sandbox",exact=True)).to_have_attribute("href",url)
+        self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng",exact=True)).to_have_count(0)
+        self.expect(p.get_by_text("Trạng thái: PENDING_PAYMENT",exact=True)).to_be_visible()
+        p.reload()
+        self.expect(qr).to_be_visible()
+        self.click_response(p,path+"/reconcile",section.get_by_role("button",name="Kiểm tra kết quả sandbox",exact=True),200)
+        self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
+        assert self.stock(variant["id"])==before-1
+
     def checkout_navigation_resume(self):
         p=self.new_page()
         self.login_api(p,self.register_api(p))
@@ -964,6 +1008,8 @@ def main():
                                 ("owner_cancel_restore",suite.cancel_and_owner),
                                 ("customer_order_history",suite.customer_order_history),
                                 ("checkout_navigation_resume",suite.checkout_navigation_resume),
+                                ("momo_hosted_gateway_mock",lambda:suite.hosted_gateway_ui("momo")),
+                                ("zalopay_hosted_gateway_mock",lambda:suite.hosted_gateway_ui("zalopay")),
                                 ("customer_favorites",suite.customer_favorites),
                                 ("customer_reviews",suite.customer_reviews),
                                 ("admin_dashboard_system",suite.admin_dashboard_system),
@@ -986,12 +1032,12 @@ def main():
     except (OSError,subprocess.SubprocessError):
         commit=None
     report={"protocol":"aura-browser-e2e-v1","git_commit":commit,"headed":args.headed,"utc":datetime.now(timezone.utc).isoformat(),
-            "mode":"rules","database":"fresh temporary seeded catalog","seconds":round(time.monotonic()-started,3),
+            "mode":"rules","official_gateway_transport":"synthetic fixtures, no network","database":"fresh temporary seeded catalog","seconds":round(time.monotonic()-started,3),
             "passed":sum(r["status"]=="PASS" for r in results),"failed":sum(r["status"]=="FAIL" for r in results),
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==18 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==20 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())
