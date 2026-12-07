@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Vòng U3.3: retest 2 ca sau sửa, chờ đối chiếu câu trả lời
+
+- Retest local tại `a1beacd` (code `cf872862`): subset nguyên 2 dòng store_policy-01/followup-01, SHA-256 69d9a1c236a0e466dc8cb9618987ab649e100abfa78d741eef8171c9d46104f1, seed hash 4fbe0ebd2a30e3b09500a9509cfbee5341709af59656baf5714954531edaf74a; Gemini gemini-3.5-flash-lite, Ollama qwen2.5:7b/bge-m3, timeout 300s, cap 24, RPM 10, quota guard bật. Generation signature 33aa14ac59dec0fb1df739e466837e6cb602ea714f1030072c1700f0ca9b437e, judge signature 3228531def75f1bd823027be89de9d1ccf4625d1dbadae4df001c59a1676c9c6.
+- Metadata xác nhận 2/2 sinh, 0 LLM, 2 rules_fallback trong đó 1 verified template; 11 provider calls (Gemini 2, Ollama 9), retry 0, stop_reason null, elapsed 217,765s. Thiếu cả 4 metric followup-01, phù hợp kỳ vọng clarification bị skip; chưa có JSON chi tiết để xác nhận judge_status, câu trả lời, evidence, provenance và điểm template. Không kết luận 100% fallback là lỗi quota, không coi 4 metric thiếu là zero. Artifact local generation_20261207_153214_958312.json/.csv/manual_review giữ nguyên. U3.3 vận hành xong, chờ review nội dung trước khi xác nhận sửa thành công trên pipeline thật.
+- U3.4 dự kiến tách behavior/ownership khỏi RAGAS: runner generation hiện luôn truyền customer_user_id=None; cần fixture synthetic owner/non-owner/anonymous/missing trên DB tạm và rubric hành vi, không coi câu tự nhận đăng nhập là authentication. Chưa mở rộng cohort 94, không sửa code, frontend, nhãn hoặc artifact cũ ở commit này.
+
 ## 2026-12-07 — Vòng U3.2: phân tích pilot và sửa hai lỗi chức năng
 
 - Artifact pilot SHA-256 419a3502e4a6b3f890ede760313564c2a8d50f4f65f878963a1b19b71e42be2b. Xác nhận coverage 35/36, 8/9 hoàn thành tất cả metric. LLM: faithfulness 0.3055555556 N6, relevancy 0 N5, recall 0.4166666667 N6, correctness 2.8333333333/5 N6. Verified template: faithfulness 1 N3, relevancy 0.4285047063 N3, recall 0.3333333333 N3, correctness 2/5 N3. Không gộp hay so A/B với U1; khác N và cấu hình. Followup-01 thiếu relevancy do OutputParserException, không phải điểm 0.
