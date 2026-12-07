@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.6.3 hoàn tất; hợp nhất kiểm thử tại mốc tích hợp
+
+- Windows E2E 11/11 PASS, 0 fail/runner errors tại 20261207T145111-27f9315d (36.110s tổng scenario); customer_favorites 4.469s. CI backend 47846302248, frontend 47846302204, browser 47846302333 tại 872ff6e đều PASS. Đóng UI.6.3, giữ kết quả lịch sử.
+- Theo yêu cầu người dùng, bỏ yêu cầu chạy local từng giai đoạn nhỏ; giữ CI từng commit và checkpoint/Changelog, local tổng hợp tại mốc tích hợp lớn. Thêm scripts/run_all_tests.py: pytest, compile tracked Python, Node tests, offline/dry-run RAG 10 mẫu mỗi bước, Vite build + E2E; báo cáo JSON và log riêng, không resume/ghi U3.5, fail nếu bất kỳ stage hoặc runner error. Thêm tùy chọn --report-root cho E2E; workflow Full Regression Suite chạy khi runner thay đổi và hỗ trợ dispatch nếu GitHub cho phép, không nhân đôi trên mọi push. Không thay nghiệp vụ, backend hoặc evaluator; không merge. Chưa xác nhận CI runner mới. Tiếp tục UI.6.4 rồi UI.7 theo gate CI, không yêu cầu người dùng chạy mỗi lần.
+
 ## 2026-12-07 — UI.6.2 hoàn tất và UI.6.3 yêu thích sản phẩm
 
 - Local Windows E2E 10/10 PASS, 0 fail/runner errors tại 20261207T144304-baa322a5, tổng scenario 34.500s, customer_order_history 6.735s. CI frontend 47844972746, backend 47844972766, Browser E2E 47844972948 tại 5ab2623 đều PASS. Đóng UI.6.2 theo coverage hiện có.

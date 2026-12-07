@@ -68,3 +68,5 @@ UI.6.1: profile CUSTOMER cập nhật full_name/phone qua PATCH /api/customer/pr
 UI.6.2: React /order GET danh sách owner, link detail/payment/cancel, không lưu order vào localStorage; 61 Node tests dự kiến và 10 E2E. Chờ CI/local.
 
 UI.6.3: yêu thích theo CUSTOMER qua GET/PUT/DELETE /api/customer/favorites, nút ở catalog/detail, danh sách /wishlist; read-back, no storage, 69 Node tests dự kiến, 11 E2E. Chờ kiểm thử.
+
+UI.6.3 đã PASS 11/11 E2E local/CI. Quy trình mới: CI gate từng commit, local tổng hợp tại mốc tích hợp qua scripts/run_all_tests.py. Xem docs/FULL_REGRESSION.md. Không bỏ giai đoạn hay sửa kết quả cũ.

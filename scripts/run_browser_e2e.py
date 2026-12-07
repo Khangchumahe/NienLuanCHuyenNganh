@@ -601,10 +601,11 @@ class Suite:
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--headed",action="store_true",help="Show Chromium while testing")
+    parser.add_argument("--report-root",type=Path,default=REPORT_ROOT,help="Parent directory for unique E2E reports")
     args=parser.parse_args()
     from playwright.sync_api import sync_playwright, expect
     marker=uuid4().hex
-    artifacts=REPORT_ROOT/(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")+"-"+marker[:8])
+    artifacts=args.report_root.resolve()/(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")+"-"+marker[:8])
     artifacts.mkdir(parents=True)
     results=[]
     runner_errors=[]

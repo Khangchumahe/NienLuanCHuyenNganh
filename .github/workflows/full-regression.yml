@@ -1,0 +1,37 @@
+name: Full Regression Suite
+on:
+  workflow_dispatch:
+  push:
+    branches: ['chatgpt/frontend']
+    paths:
+      - 'scripts/run_all_tests.py'
+      - '.github/workflows/full-regression.yml'
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend-ecommerce/package-lock.json
+      - run: python -m pip install -r requirements-dev.txt -r requirements-e2e.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: npm ci
+        working-directory: frontend-ecommerce
+      - run: python scripts/run_all_tests.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-regression-report
+          path: artifacts/test-suite/
+          if-no-files-found: warn
+          retention-days: 14

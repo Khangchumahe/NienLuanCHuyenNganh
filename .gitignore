@@ -37,3 +37,5 @@ evaluation/results/judge_cache.json
 # Browser test output (synthetic fixture data)
 /artifacts/e2e/
 /frontend-ecommerce/dist/
+
+/artifacts/test-suite/
