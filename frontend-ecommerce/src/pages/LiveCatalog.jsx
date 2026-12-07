@@ -6,6 +6,7 @@ import { maxQuantity } from '../lib/cart';
 import { useStore } from '../context/StoreContext';
 import { useCatalog } from '../lib/useCatalog';
 import { NativeLink } from './NativeFeature';
+import FavoriteButton from '../components/FavoriteButton';
 
 export function CatalogImage({product, className=''}) {
   const [broken,setBroken]=useState(false);
@@ -16,10 +17,10 @@ export function CatalogImage({product, className=''}) {
 }
 function Price({product}) { return <p className="mt-2 font-semibold">{formatVnd(product.price)} {product.originalPrice!==null&&<del className="ml-2 text-xs font-normal text-stone-500">{formatVnd(product.originalPrice)}</del>}</p>; }
 function Stock({value}) {return <span className={`text-xs ${value===0?'text-red-700':'text-stone-600'}`}>{value===null?'Chưa xác nhận tồn kho':value===0?'Hết hàng':`Tồn kho: ${value} chiếc`}</span>;}
-function LiveCard({product:p}) {return <Link to={`/product/${p.id}`} className="card group block overflow-hidden transition hover:-translate-y-1 hover:shadow-float">
+function LiveCard({product:p}) {return <article className="card group overflow-hidden transition hover:-translate-y-1 hover:shadow-float"><Link to={`/product/${p.id}`} className="block">
   <CatalogImage product={p} className="aspect-[4/5]"/>
   <div className="p-5"><p className="eyebrow !text-[10px]">{p.category}</p><h3 className="display mt-2 text-xl">{p.name}</h3><Price product={p}/><p className="mt-2 text-xs text-stone-600">{p.material}</p><div className="mt-3 flex items-center justify-between"><Stock value={p.totalStock}/><ArrowRight className="size-4"/></div></div>
-</Link>;}
+</Link><div className="px-5 pb-4 empty:hidden"><FavoriteButton product={p} compact/></div></article>;}
 function Status({resource}) {return resource.loading?<p role="status" className="card p-8 text-sm">Đang tải dữ liệu từ SQLite…</p>:resource.error?<div role="alert" className="card p-6 text-sm text-red-800"><p>{resource.error}</p><button type="button" className="btn-outline mt-3" onClick={resource.reload}>Thử lại</button></div>:null;}
 const PAGE_SIZE=24;
 export function LiveHome(){
@@ -75,7 +76,7 @@ export function LiveDetail({params={}}){
       {selected&&<p className="mt-3 text-sm">SKU đã chọn: <strong>{selected.sku}</strong> · <Stock value={selected.stock}/></p>}
       <div className="mt-5 flex flex-wrap items-center gap-3"><label className="text-sm">Số lượng <input aria-label="Số lượng mua" type="number" min={1} max={Math.max(1,available)} step={1} value={quantity} disabled={adding||available===0} onChange={e=>setQuantity(e.target.value===''?'':Number(e.target.value))} className="field ml-2 w-24"/></label><button type="button" disabled={adding||!selected||!Number.isInteger(quantity)||quantity<1||quantity>available||p.published===false||p.price===null} onClick={add} className="btn-primary">{adding?'Đang kiểm tra tồn kho…':'Thêm vào giỏ'}</button><Link to="/cart" className="btn-outline">Xem giỏ hàng</Link></div>
       {selected&&<p className="mt-2 text-xs">Đã có trong giỏ: {inCart}. Có thể thêm tối đa {available} chiếc theo tồn kho và giới hạn 20/biến thể.</p>}{cartError&&<p role="alert" className="mt-2 text-sm text-red-800">{cartError}</p>}
-      <div className="mt-5 flex flex-wrap gap-3"><Link to={`/stylist?product_id=${p.id}&q=${encodeURIComponent(selected?`SKU ${selected.sku}: còn tồn kho không?`:`Tư vấn size cho ${p.name}`)}`} className="btn-primary"><Sparkles className="size-4"/> Hỏi Stylist</Link><NativeLink path={`/products/${p.id}`} className="btn-outline">Yêu thích và đánh giá · Flask</NativeLink></div><p className="mt-2 text-xs text-stone-600">Giá và tồn kho là dữ liệu tại thời điểm tải. Thêm vào giỏ không giữ kho; tạo đơn và thanh toán mô phỏng qua giỏ hàng.</p><button className="btn-outline mt-3" onClick={resource.reload}>Cập nhật tồn kho</button></div></div>
+      <div className="mt-5 flex flex-wrap gap-3"><Link to={`/stylist?product_id=${p.id}&q=${encodeURIComponent(selected?`SKU ${selected.sku}: còn tồn kho không?`:`Tư vấn size cho ${p.name}`)}`} className="btn-primary"><Sparkles className="size-4"/> Hỏi Stylist</Link><FavoriteButton product={p}/><NativeLink path={`/products/${p.id}`} className="btn-outline">Đánh giá · Flask</NativeLink></div><p className="mt-2 text-xs text-stone-600">Giá và tồn kho là dữ liệu tại thời điểm tải. Thêm vào giỏ không giữ kho; tạo đơn và thanh toán mô phỏng qua giỏ hàng.</p><button className="btn-outline mt-3" onClick={resource.reload}>Cập nhật tồn kho</button></div></div>
     <section className="card mt-8 p-6"><h2 className="display text-2xl">Bảng size từ catalog</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{p.sizeGuide||'Chưa có bảng size.'}</p></section>
   </>}</div>;
 }

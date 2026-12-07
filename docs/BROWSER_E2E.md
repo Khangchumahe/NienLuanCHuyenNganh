@@ -25,3 +25,5 @@ Báo cáo thêm git_commit, headed, runner_errors; lỗi setup/cleanup được 
 UI.6.1: thêm customer_profile; tổng 9 scenario, exit 0 chỉ khi 9/9 PASS và 0 runner errors. Kiểm tra PATCH, CSRF, cập nhật SQLite, reload, identity/role không đổi, optional phone, anonymous và giả ID. Kết quả baseline UI.5.2 8/8 PASS local và CI.
 
 UI.6.2: customer_order_history, tổng 10 scenario; kiểm tra empty list, thứ tự server, PAID/PENDING/CANCELLED, reload, resume, history, owner isolation. UI.6.1 9/9 PASS local/CI.
+
+UI.6.3: customer_favorites, 11 scenario; xác minh thêm/bỏ, CSRF, relogin/reload, tài khoản khác, duplicate PUT và SQLite, không localStorage. UI.6.2 10/10 PASS local/CI.

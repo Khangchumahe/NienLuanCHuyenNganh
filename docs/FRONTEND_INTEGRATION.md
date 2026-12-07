@@ -66,3 +66,5 @@ Xem docs/BROWSER_E2E.md. Từ UI.5.2 ưu tiên E2E thật và CI; giữ các k�
 UI.6.1: profile CUSTOMER cập nhật full_name/phone qua PATCH /api/customer/profile, đọc lại /me trước success, giữ email/ID/role chỉ đọc. 55 Node tests dự kiến, 9 E2E scenario, CI. Không yêu cầu checklist thủ công dài.
 
 UI.6.2: React /order GET danh sách owner, link detail/payment/cancel, không lưu order vào localStorage; 61 Node tests dự kiến và 10 E2E. Chờ CI/local.
+
+UI.6.3: yêu thích theo CUSTOMER qua GET/PUT/DELETE /api/customer/favorites, nút ở catalog/detail, danh sách /wishlist; read-back, no storage, 69 Node tests dự kiến, 11 E2E. Chờ kiểm thử.

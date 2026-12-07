@@ -30,3 +30,5 @@ UI.5.2: nối process-card/test-cards và cancel owner, bổ sung pending paymen
 UI.6.1: đã viết cập nhật hồ sơ CUSTOMER qua PATCH /api/customer/profile, chỉ tên/điện thoại, đọc lại /me. Chờ CI/E2E. Địa chỉ chỉ thuộc checkout hiện tại, không tạo address book.
 
 UI.6.2: đã viết danh sách đơn khách hàng GET /api/customer/orders; chi tiết, thanh toán, hủy dùng API UI.5.2. Chờ kiểm thử. Không bổ sung hoàn tiền/đổi trả trực tuyến.
+
+UI.6.3: React yêu thích đã viết bằng API có sẵn, lưu SQLite owner, chỉ product đang bán; chờ kiểm thử. Đánh giá chờ UI.6.4.

@@ -21,7 +21,7 @@ export default function SessionAccount({ profile = false }) {
         <button type="button" disabled={busy} onClick={refresh} className="btn-outline">Kiểm tra lại phiên</button>
         <button type="button" disabled={busy} onClick={signOut} className="btn-primary">{busy ? 'Đang xử lý…' : 'Đăng xuất'}</button>
         <Link to={profile ? '/account' : '/profile'} className="btn-outline">{profile ? 'Về tài khoản' : 'Xem hồ sơ'}</Link>
-        {user.role==='CUSTOMER'&&<Link to="/order" className="btn-outline">Đơn hàng của tôi</Link>}
+        {user.role==='CUSTOMER'&&<><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link><Link to="/wishlist" className="btn-outline">Danh sách yêu thích</Link></>}
       </div>
     </section>
     {profile && user.role === 'CUSTOMER' && <ProfileEditor key={user.id}/>}

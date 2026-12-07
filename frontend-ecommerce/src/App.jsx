@@ -2,7 +2,8 @@ import { RouterProvider, Redirect, useMatch, useRoute } from './lib/router';
 import { StoreProvider } from './context/StoreContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import SessionAccount from './pages/SessionAccount';
-import NativeFeature from './pages/NativeFeature';
+import CustomerFavorites from './pages/CustomerFavorites';
+import {FavoriteProvider} from './context/FavoriteContext';
 import CartPage from './pages/LiveCart';
 import CheckoutPage from './pages/CheckoutPage';
 import CheckoutOrder from './pages/CheckoutOrder';
@@ -26,7 +27,7 @@ const ROUTES = [
   { path: '/product/:id', component: LiveDetail },
   { path: '/cart', component: CartPage },
   { path: '/checkout', component: CheckoutPage, auth: true },
-  { path: '/wishlist', component: () => <NativeFeature title="Sản phẩm yêu thích" path="/customer" />, auth: true },
+  { path: '/wishlist', component: CustomerFavorites, auth: true },
   { path: '/stylist', component: ChatbotWidget },
   { path: '/login', component: LoginPage, bare: true },
   { path: '/account', component: SessionAccount, auth: true },
@@ -60,9 +61,9 @@ export default function App() {
     <AuthProvider><StoreProvider>
       <RouterProvider>
         <div className="bg-amber-50 px-4 py-2 text-center text-xs text-amber-900" role="note">
-          AURA · UI.6.2 — Hồ sơ, lịch sử đơn hàng và thanh toán mô phỏng qua Flask. Chỉ dùng dữ liệu thử nghiệm.
+          AURA · UI.6.3 — Hồ sơ, đơn hàng, yêu thích sản phẩm và thanh toán mô phỏng qua Flask. Chỉ dùng dữ liệu thử nghiệm.
         </div>
-        <Routes />
+        <FavoriteProvider><Routes /></FavoriteProvider>
       </RouterProvider>
     </StoreProvider></AuthProvider>
   );

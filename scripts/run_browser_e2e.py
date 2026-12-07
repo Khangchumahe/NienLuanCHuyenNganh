@@ -456,6 +456,73 @@ class Suite:
         self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
         assert self.api(p,path)["payment"] is None
 
+    def customer_favorites(self):
+        p=self.new_page()
+        product,_=self.product(p)
+        pid=product["id"]
+        path="/api/customer/favorites/"+str(pid)
+        self.goto(p,"/product/"+str(pid))
+        p.get_by_role("link",name="Đăng nhập để yêu thích").click()
+        self.expect(p).to_have_url(re.compile(r"#/login\?next="))
+        email=self.register_api(p)
+        self.login_form(p,email,PASSWORD,200)
+        self.expect(p).to_have_url(re.compile(r"#/product/"+str(pid)+r"$"))
+        add=p.get_by_role("button",name="Thêm vào yêu thích",exact=True)
+        remove=p.get_by_role("button",name="Bỏ yêu thích",exact=True)
+        self.expect(add).to_be_visible()
+        assert p.request.put(path).status==403
+        assert self.api(p,"/api/customer/favorites")["products"]==[]
+        with p.expect_response(lambda r:r.url==self.base+path and r.request.method=="PUT") as pending:
+            add.click()
+        assert pending.value.status==200
+        assert pending.value.request.headers.get("x-csrf-token")
+        self.expect(remove).to_have_attribute("aria-pressed","true")
+        me=self.api(p,"/api/auth/me")
+        uid=me["user"]["id"]
+        csrf=me["csrf_token"]
+        assert p.request.put(path,headers={"X-CSRF-Token":csrf}).status==200
+        assert p.request.put("/api/customer/favorites/2147483647",headers={"X-CSRF-Token":csrf}).status==404
+        with closing(sqlite3.connect(self.db)) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM product_favorites WHERE user_id=? AND product_id=?",(uid,pid)).fetchone()[0]==1
+        p.get_by_role("link",name="Sản phẩm yêu thích",exact=True).click()
+        self.expect(p.get_by_text("1 sản phẩm yêu thích",exact=True)).to_be_visible()
+        card=p.locator('section[aria-label="Danh sách yêu thích"] article')
+        self.expect(card).to_have_count(1)
+        self.expect(card.get_by_role("heading",name=product["name"],exact=True)).to_be_visible()
+        price=round(product["discount_price"] if product["discount_price"] is not None else product["price"])
+        self.expect(card).to_contain_text(f"{price:,}".replace(",","."))
+        p.reload()
+        self.expect(card).to_have_count(1)
+        # A second customer cannot list or remove this account's favorite.
+        other=self.new_page()
+        assert other.request.get("/api/customer/favorites").status==401
+        assert other.request.delete(path).status==401
+        self.login_api(other,self.register_api(other))
+        self.goto(other,"/wishlist")
+        self.expect(other.get_by_text("Bạn chưa có sản phẩm yêu thích.",exact=True)).to_be_visible()
+        other_csrf=self.api(other,"/api/auth/me")["csrf_token"]
+        assert other.request.delete(path,headers={"X-CSRF-Token":other_csrf}).status==200
+        assert len(self.api(p,"/api/customer/favorites")["products"])==1
+        self.page=p
+        self.goto(p,"/account")
+        self.click_response(p,"/api/auth/logout",p.get_by_role("button",name="Đăng xuất",exact=True),200)
+        self.goto(p,"/wishlist")
+        self.expect(p).to_have_url(re.compile(r"#/login\?next="))
+        self.login_form(p,email,PASSWORD,200)
+        self.expect(p).to_have_url(re.compile(r"#/wishlist$"))
+        self.expect(card).to_have_count(1)
+        storage=p.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
+        assert "favorite" not in storage.lower() and "wishlist" not in storage.lower() and email not in storage
+        with p.expect_response(lambda r:r.url==self.base+path and r.request.method=="DELETE") as pending:
+            card.get_by_role("button",name="Bỏ yêu thích").click()
+        assert pending.value.status==200
+        self.expect(p.get_by_text("Bạn chưa có sản phẩm yêu thích.",exact=True)).to_be_visible()
+        assert self.api(p,"/api/customer/favorites")["products"]==[]
+        with closing(sqlite3.connect(self.db)) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM product_favorites WHERE user_id=? AND product_id=?",(uid,pid)).fetchone()[0]==0
+        self.goto(p,"/product/"+str(pid))
+        self.expect(add).to_have_attribute("aria-pressed","false")
+
     def customer_order_history(self):
         p=self.new_page()
         self.goto(p,"/order")
@@ -577,6 +644,7 @@ def main():
                                 ("momo_wallet_success",lambda:suite.payment("momo_wallet")),
                                 ("owner_cancel_restore",suite.cancel_and_owner),
                                 ("customer_order_history",suite.customer_order_history),
+                                ("customer_favorites",suite.customer_favorites),
                             ]:
                                 suite.run(name,case)
                             results=suite.results
@@ -597,7 +665,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==10 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==11 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

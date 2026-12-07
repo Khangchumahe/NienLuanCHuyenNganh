@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.6.2 hoàn tất và UI.6.3 yêu thích sản phẩm
+
+- Local Windows E2E 10/10 PASS, 0 fail/runner errors tại 20261207T144304-baa322a5, tổng scenario 34.500s, customer_order_history 6.735s. CI frontend 47844972746, backend 47844972766, Browser E2E 47844972948 tại 5ab2623 đều PASS. Đóng UI.6.2 theo coverage hiện có.
+- UI.6.3: FavoriteProvider đọc owner list từ GET /api/customer/favorites theo session CUSTOMER, reload theo route và sau PUT/DELETE; không optimistic, không dùng localStorage, không gửi user_id, CSRF bắt buộc. Thêm nút yêu thích ở catalog/home (CUSTOMER) và detail (anonymous login-return), danh sách /wishlist, bỏ yêu thích, link account. Chỉ sản phẩm đang công bố theo backend. Link Flask chỉ còn đánh giá tại detail. Không thêm nghiệp vụ giả. Thêm 8 Node tests (dự kiến 69) và 1 E2E customer_favorites (tổng 11): login return, PUT/DELETE/CSRF, SQLite unique, reload/relogin, account isolation, anonymous, unavailable ID, no storage. Không có cross-tab live sync; reload khi điều hướng/refresh. Chờ CI/local, không sửa backend/evaluation/merge.
+
 ## 2026-12-07 — UI.6.1 hoàn tất và UI.6.2 lịch sử đơn
 
 - Người dùng xác nhận Windows E2E 9/9 PASS, 0 fail, 0 runner errors tại 20261207T143559-6a566488, 28.234s tổng scenario, customer_profile 3.625s. CI frontend 47843262975, backend 47843262786, Browser E2E 47843262897 tại 98e224f đều PASS. Đóng UI.6.1 theo coverage hiện có, giữ lịch sử.
