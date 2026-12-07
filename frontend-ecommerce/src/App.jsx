@@ -6,6 +6,7 @@ import NativeFeature from './pages/NativeFeature';
 import CartPage from './pages/LiveCart';
 import CheckoutPage from './pages/CheckoutPage';
 import CheckoutOrder from './pages/CheckoutOrder';
+import CustomerOrders from './pages/CustomerOrders';
 import Layout from './components/Layout';
 
 import { LiveHome, LiveCatalog, LiveDetail } from './pages/LiveCatalog';
@@ -30,7 +31,7 @@ const ROUTES = [
   { path: '/login', component: LoginPage, bare: true },
   { path: '/account', component: SessionAccount, auth: true },
   { path: '/profile', component: () => <SessionAccount profile />, auth: true },
-  { path: '/order', component: () => <NativeFeature title="Đơn hàng" path="/customer" />, auth: true },
+  { path: '/order', component: CustomerOrders, auth: true },
   { path: '/order/:id', component: CheckoutOrder, auth: true },
 ];
 
@@ -59,7 +60,7 @@ export default function App() {
     <AuthProvider><StoreProvider>
       <RouterProvider>
         <div className="bg-amber-50 px-4 py-2 text-center text-xs text-amber-900" role="note">
-          AURA · UI.6.1 — Hồ sơ khách hàng, đặt hàng và thanh toán mô phỏng qua Flask. Chỉ dùng dữ liệu thử nghiệm.
+          AURA · UI.6.2 — Hồ sơ, lịch sử đơn hàng và thanh toán mô phỏng qua Flask. Chỉ dùng dữ liệu thử nghiệm.
         </div>
         <Routes />
       </RouterProvider>

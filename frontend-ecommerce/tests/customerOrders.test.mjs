@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readCustomerOrders,CheckoutError} from '../src/lib/checkoutApi.js';
+import {safeNext} from '../src/lib/authApi.js';
+const order={id:7,order_code:'ORD-ABCDEF1234',total_amount:379000,status:'PENDING_PAYMENT',created_at:'2026-12-07 12:00:00'};
+function mock(body,status=200){const calls=[];return {calls,fetcher:async(path,options)=>{calls.push({path,options});return {ok:status>=200&&status<300,status,json:async()=>body};}};}
+test('orders GET uses session cookie and no user id or mutation',async()=>{const m=mock({success:true,orders:[{...order,customer_name:'not needed'}]});assert.deepEqual(await readCustomerOrders(m),[order]);assert.equal(m.calls[0].path,'/api/customer/orders');assert.equal(m.calls[0].options.method,'GET');assert.equal(m.calls[0].options.credentials,'same-origin');assert.equal(m.calls[0].options.cache,'no-store');assert.equal('body' in m.calls[0].options,false);});
+test('empty and nested lists are valid, server order retained',async()=>{assert.deepEqual(await readCustomerOrders(mock({success:true,data:{orders:[]}})),[]);const older={...order,id:2,order_code:'ORD-123456789A',status:'PAID'};assert.deepEqual(await readCustomerOrders(mock({success:true,data:{orders:[order,older]}})),[order,older]);});
+test('unknown nonempty status is displayed without inventing transitions',async()=>{const newer={...order,status:'FUTURE_STATUS'};assert.deepEqual(await readCustomerOrders(mock({success:true,orders:[newer]})),[newer]);});
+test('malformed list, duplicate or malformed order is not treated as empty',async()=>{for(const data of [{},{orders:null},{orders:[order,order]},{orders:[{...order,id:0}]},{orders:[{...order,total_amount:-1}]},{orders:[{...order,order_code:'fake'}]},{orders:[{...order,created_at:''}]},{orders:[{...order,status:''}]}])await assert.rejects(readCustomerOrders(mock({success:true,data})),CheckoutError);});
+test('anonymous, forbidden, server and network failure surface',async()=>{for(const status of [401,403,500])await assert.rejects(readCustomerOrders(mock({success:false,error:'Denied'},status)),e=>e.status===status);await assert.rejects(readCustomerOrders({fetcher:async()=>{throw Error('offline')}}),CheckoutError);});
+test('safe return to order list after login',()=>{assert.equal(safeNext('/order'),'/order');assert.equal(safeNext('//evil.test/order'),'/account');});

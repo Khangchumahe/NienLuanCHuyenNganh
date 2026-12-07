@@ -44,6 +44,17 @@ export async function createCheckout(body,csrfToken,options={}) {
   // The simulator's checksum and gateway-shaped payload are deliberately not persisted.
   return {orderId:data.order_id,orderCode:data.order_code,transactionCode:data.transaction_code,total:data.total_amount,status:data.status};
 }
+// The server scopes this list to the current CUSTOMER; no client-supplied user ID.
+export async function readCustomerOrders(options={}) {
+  const data=await request('/api/customer/orders',options);
+  if(!Array.isArray(data?.orders))throw new CheckoutError('Phản hồi danh sách đơn không hợp lệ.');
+  const seen=new Set();
+  return data.orders.map(o=>{
+    if(!o||!positive(o.id)||seen.has(o.id)||!isCode(o.order_code,'ORD')||!amount(o.total_amount)||typeof o.status!=='string'||!o.status.trim()||typeof o.created_at!=='string'||!o.created_at.trim())throw new CheckoutError('Dữ liệu đơn hàng không hợp lệ.');
+    seen.add(o.id);
+    return {id:o.id,order_code:o.order_code,total_amount:o.total_amount,status:o.status,created_at:o.created_at};
+  });
+}
 export async function readOrder(id,options={}) {
   if(!positive(id)) throw new CheckoutError('ID đơn hàng không hợp lệ.');
   const data=await request('/api/customer/orders/'+id,options);

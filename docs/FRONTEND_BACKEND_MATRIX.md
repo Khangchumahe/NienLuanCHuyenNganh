@@ -28,3 +28,5 @@ UI.5.1: đã viết tạo đơn CUSTOMER và đọc lại đơn theo owner, chư
 UI.5.2: nối process-card/test-cards và cancel owner, bổ sung pending payment metadata trong owner detail trên frontend branch; không sử dụng simulate-callback trực tiếp, không gọi webhook từ client, không gọi gateway thật. Chờ kiểm thử. UI.6 tiếp tục danh sách đơn/hồ sơ/yêu thích/đánh giá.
 
 UI.6.1: đã viết cập nhật hồ sơ CUSTOMER qua PATCH /api/customer/profile, chỉ tên/điện thoại, đọc lại /me. Chờ CI/E2E. Địa chỉ chỉ thuộc checkout hiện tại, không tạo address book.
+
+UI.6.2: đã viết danh sách đơn khách hàng GET /api/customer/orders; chi tiết, thanh toán, hủy dùng API UI.5.2. Chờ kiểm thử. Không bổ sung hoàn tiền/đổi trả trực tuyến.

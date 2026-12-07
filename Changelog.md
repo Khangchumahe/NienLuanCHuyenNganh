@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.6.1 hoàn tất và UI.6.2 lịch sử đơn
+
+- Người dùng xác nhận Windows E2E 9/9 PASS, 0 fail, 0 runner errors tại 20261207T143559-6a566488, 28.234s tổng scenario, customer_profile 3.625s. CI frontend 47843262975, backend 47843262786, Browser E2E 47843262897 tại 98e224f đều PASS. Đóng UI.6.1 theo coverage hiện có, giữ lịch sử.
+- UI.6.2: thay route /order chuyển tiếp bằng danh sách GET /api/customer/orders theo session CUSTOMER, giữ thứ tự server; hiện mã, ngày tạo, tổng, trạng thái; liên kết /order/:id tiếp tục thanh toán/hủy theo API đã có. Xử lý empty/loading/error, không lưu đơn vào storage, không gửi user ID; thêm link từ account và checkout, allowlist /order. Giữ cơ chế chống retry checkout và yêu cầu đối chiếu đúng tài khoản. Không thêm đổi trả/hoàn tiền giả. Thêm 6 Node tests (dự kiến 61), E2E thứ 10: empty, paid/pending, thứ tự, reload, cancel, lịch sử, owner isolation. Chưa xác nhận CI/local commit mới. Không sửa backend/evaluator, không merge.
+
 ## 2026-12-07 — UI.5.2: E2E PASS và chuyển UI.6.1
 
 - Người dùng xác nhận Windows E2E 8/8 PASS, 0 fail, 0 runner errors tại 20261207T143012-2a4313c2; tổng 8 scenario 23.562s. CI Browser E2E 47842220435 và backend CI 47842220501 tại 8ef6b4b PASS. Chốt luồng nghiệp vụ chính UI.5.2 theo E2E, không ghi 24/24 checklist thủ công. Không sửa lịch sử. Rules mode, database tạm; không đánh giá chất lượng Gemini, idempotency đa thiết bị hay expiry scheduler.

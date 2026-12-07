@@ -6,7 +6,6 @@ import {useCatalog} from '../lib/useCatalog';
 import {fetchCatalog,formatVnd} from '../lib/catalogApi';
 import {quoteCart} from '../lib/cart';
 import {checkoutBody,verifyQuote,createCheckout,beginAttempt,finishAttempt,hasAttempt,acknowledgeAttempt,attemptInFlight} from '../lib/checkoutApi';
-import {NativeLink} from './NativeFeature';
 
 export default function CheckoutPage(){
   const {user,csrfToken,busy:authBusy}=useAuth();
@@ -49,7 +48,7 @@ export default function CheckoutPage(){
     }finally{lock.current=false;setBusy(false);setConfirmed(false);}
   }
   function acknowledge(){
-    if(!window.confirm('Bạn đã kiểm tra Đơn hàng của tôi trong Flask, đối chiếu đơn vừa gửi và chắc chắn muốn mở khóa để đặt một đơn mới?'))return;
+    if(!window.confirm('Bạn đã kiểm tra Đơn hàng của tôi bằng đúng tài khoản đã tạo đơn, đối chiếu đơn vừa gửi và chắc chắn muốn mở khóa để đặt một đơn mới?'))return;
     try{acknowledgeAttempt(window.localStorage);setBlocked(false);setError('');setConfirmed(false);resource.reload();}
     catch(err){setError(err.message);}
   }
@@ -61,9 +60,9 @@ export default function CheckoutPage(){
       <h2 className="display text-2xl">Backend đã xác nhận tạo đơn</h2>
       <dl className="mt-4 space-y-2 text-sm"><div><dt>Mã đơn</dt><dd className="font-semibold">{receipt.orderCode}</dd></div><div><dt>Mã giao dịch</dt><dd>{receipt.transactionCode}</dd></div><div><dt>Số tiền từ backend</dt><dd className="font-semibold">{formatVnd(receipt.total)}</dd></div><div><dt>Trạng thái lúc tạo</dt><dd>{receipt.status} · Chưa thanh toán</dd></div></dl>
       <p className="mt-4 text-sm">Mở chi tiết đơn để thanh toán bằng phương thức mẫu hoặc hủy đơn đang chờ.</p>
-      <div className="mt-5 flex flex-wrap gap-3"><Link to={'/order/'+receipt.orderId} className="btn-primary">Xem đơn và thanh toán mô phỏng</Link><NativeLink path="/customer" className="btn-outline">Đơn hàng của tôi · Flask</NativeLink></div>
+      <div className="mt-5 flex flex-wrap gap-3"><Link to={'/order/'+receipt.orderId} className="btn-primary">Xem đơn và thanh toán mô phỏng</Link><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link></div>
     </section>:null}
-    {blocked&&<section className="card mt-6 border-amber-400 p-5 text-sm" role="alert"><p className="font-semibold">Có một lần tạo đơn chưa đối chiếu hoặc đang xử lý.</p><p className="mt-2">Không gửi lại tự động. Hãy xem đơn hàng trong Flask trước khi mở khóa. Không có bảo đảm idempotency từ backend.</p><div className="mt-4 flex flex-wrap gap-3"><NativeLink path="/customer" className="btn-outline">Kiểm tra đơn hàng trong Flask</NativeLink><button type="button" disabled={busy||attemptInFlight()} onClick={acknowledge} className="btn-outline">Đã đối chiếu, mở khóa đặt đơn mới</button></div></section>}
+    {blocked&&<section className="card mt-6 border-amber-400 p-5 text-sm" role="alert"><p className="font-semibold">Có một lần tạo đơn chưa đối chiếu hoặc đang xử lý.</p><p className="mt-2">Không gửi lại tự động. Hãy xem đơn hàng bằng đúng tài khoản đã tạo đơn trước khi mở khóa. Không có bảo đảm idempotency từ backend.</p><div className="mt-4 flex flex-wrap gap-3"><Link to="/order" className="btn-outline">Kiểm tra đơn hàng của tôi</Link><button type="button" disabled={busy||attemptInFlight()} onClick={acknowledge} className="btn-outline">Đã đối chiếu, mở khóa đặt đơn mới</button></div></section>}
     {error&&<p role="alert" className="mt-4 text-sm text-red-800">{error}{blocked?' Kết quả có thể chưa xác định; không gửi lại.':''}</p>}
     {!receipt&&!cart.length?<p className="mt-6">Giỏ hàng trống. <Link to="/catalog" className="underline">Xem sản phẩm</Link></p>:null}
     {!receipt&&cart.length>0&&<form onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">

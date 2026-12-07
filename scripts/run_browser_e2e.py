@@ -456,6 +456,59 @@ class Suite:
         self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
         assert self.api(p,path)["payment"] is None
 
+    def customer_order_history(self):
+        p=self.new_page()
+        self.goto(p,"/order")
+        self.expect(p).to_have_url(re.compile(r"#/login\?next="))
+        email=self.register_api(p)
+        self.login_form(p,email,PASSWORD,200)
+        self.expect(p).to_have_url(re.compile(r"#/order$"))
+        self.expect(p.get_by_text("Bạn chưa có đơn hàng.",exact=True)).to_be_visible()
+        first,variant,before=self.create_order(p)
+        methods=self.api(p,"/api/payment/test-cards")
+        visa=next(x for x in methods["cards"] if x["id"]=="visa_success")
+        self.pay(p,"visa_success",visa["otp"],200)
+        second,variant,second_before=self.create_order(p)
+        self.expect(p.get_by_role("link",name="Đơn hàng của tôi",exact=True)).to_be_visible()
+        p.get_by_role("link",name="Đơn hàng của tôi",exact=True).click()
+        self.expect(p.get_by_text("2 đơn hàng",exact=True)).to_be_visible()
+        rows=p.locator('section[aria-label="Danh sách đơn hàng"] article')
+        self.expect(rows).to_have_count(2)
+        self.expect(rows.nth(0).get_by_role("heading",name=second["order_code"],exact=True)).to_be_visible()
+        self.expect(rows.nth(1).get_by_role("heading",name=first["order_code"],exact=True)).to_be_visible()
+        self.expect(rows.nth(0)).to_contain_text("PENDING_PAYMENT")
+        self.expect(rows.nth(1)).to_contain_text("PAID")
+        self.expect(rows.nth(0)).to_contain_text(f"{second['total_amount']:,}".replace(",","."))
+        listed=self.api(p,"/api/customer/orders")["orders"]
+        assert [o["id"] for o in listed]==[second["order_id"],first["order_id"]]
+        p.reload()
+        self.expect(rows).to_have_count(2)
+        rows.nth(0).get_by_role("link",name="Xem đơn, thanh toán hoặc hủy").click()
+        self.expect(p.get_by_text("Trạng thái: PENDING_PAYMENT",exact=True)).to_be_visible()
+        self.expect(p.get_by_text(re.compile(second["transaction_code"]))).to_be_visible()
+        p.once("dialog",lambda d:d.accept())
+        self.click_response(p,"/api/customer/orders/"+str(second["order_id"])+"/cancel",p.get_by_role("button",name="Hủy đơn chờ thanh toán"),200)
+        self.expect(p.get_by_text("Trạng thái: CANCELLED",exact=True)).to_be_visible()
+        assert self.stock(variant["id"])==second_before
+        self.assert_history(p,second["order_id"],"CANCELLED")
+        p.get_by_role("link",name="Đơn hàng của tôi",exact=True).click()
+        self.expect(rows.nth(0)).to_contain_text("CANCELLED")
+        self.expect(rows.nth(1)).to_contain_text("PAID")
+        other=self.new_page()
+        self.login_api(other,self.register_api(other))
+        self.goto(other,"/order")
+        self.expect(other.get_by_text("Bạn chưa có đơn hàng.",exact=True)).to_be_visible()
+        assert self.api(other,"/api/customer/orders")["orders"]==[]
+        assert other.request.get("/api/customer/orders/"+str(first["order_id"])).status==404
+        self.page=p
+
+    def assert_history(self,p,order_id,status):
+        data=self.api(p,"/api/customer/orders/"+str(order_id))
+        assert data["order"]["status"]==status
+        assert any(h["new_status"]==status for h in data["history"])
+        self.expect(p.get_by_role("heading",name="Lịch sử trạng thái")).to_be_visible()
+        self.expect(p.get_by_text(re.compile("→ "+status+r"$")).first).to_be_visible()
+
     def cancel_and_owner(self):
         p=self.new_page()
         self.login_api(p,self.register_api(p))
@@ -523,6 +576,7 @@ def main():
                                 ("zalopay_wallet_success",lambda:suite.payment("zalopay_wallet")),
                                 ("momo_wallet_success",lambda:suite.payment("momo_wallet")),
                                 ("owner_cancel_restore",suite.cancel_and_owner),
+                                ("customer_order_history",suite.customer_order_history),
                             ]:
                                 suite.run(name,case)
                             results=suite.results
@@ -543,7 +597,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==9 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==10 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

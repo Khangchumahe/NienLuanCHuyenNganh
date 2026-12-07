@@ -23,3 +23,5 @@ Báo cáo `artifacts/e2e/<run>/report.json`, log build/Flask/Vite, PNG nếu th�
 Báo cáo thêm git_commit, headed, runner_errors; lỗi setup/cleanup được tách khỏi số scenario fail nhưng vẫn trả exit code khác 0. Stylist dùng tên nhóm, kiểm tra representative ID và tên/giá cụ thể từ API detail.
 
 UI.6.1: thêm customer_profile; tổng 9 scenario, exit 0 chỉ khi 9/9 PASS và 0 runner errors. Kiểm tra PATCH, CSRF, cập nhật SQLite, reload, identity/role không đổi, optional phone, anonymous và giả ID. Kết quả baseline UI.5.2 8/8 PASS local và CI.
+
+UI.6.2: customer_order_history, tổng 10 scenario; kiểm tra empty list, thứ tự server, PAID/PENDING/CANCELLED, reload, resume, history, owner isolation. UI.6.1 9/9 PASS local/CI.

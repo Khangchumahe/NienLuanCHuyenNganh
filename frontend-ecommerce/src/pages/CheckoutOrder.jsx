@@ -31,7 +31,7 @@ export default function CheckoutOrder({params}){
     </section>}
     {notice?.id===id&&notice?.uid===user?.id&&<p role="status" className="mt-4 text-sm">{notice.text}</p>}
     {current?.data?.order.status==='PENDING_PAYMENT'&&user?.role==='CUSTOMER'&&<PaymentPanel key={id+':'+user.id+':'+revision} data={current.data} csrfToken={csrfToken} authBusy={authBusy} onBusy={setPaymentBusy} onResult={text=>setNotice({id,uid:user.id,text})} onReload={reload}/>}
-    <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={paymentBusy} onClick={reload}>Đọc lại</button><NativeLink path="/customer" className="btn-outline">Quản lý đơn hàng · Flask</NativeLink><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
+    <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={paymentBusy} onClick={reload}>Đọc lại</button><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link><NativeLink path="/customer" className="btn-outline">Cổng Flask</NativeLink><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
     <p className="mt-4 text-xs">Trạng thái được đọc trực tiếp từ SQLite. Thanh toán và hủy qua API có kiểm tra quyền sở hữu; không tự cập nhật trạng thái tại React.</p>
   </div>;
 }
