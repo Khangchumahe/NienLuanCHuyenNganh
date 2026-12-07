@@ -27,6 +27,9 @@ CATEGORIES = {'áo','áo nam','áo nữ','sơ mi','sơ mi nam','sơ mi nữ',
               'quần','quần nam','quần nữ','áo khoác','đầm & váy'}
 RUNLOG = ROOT/'evaluation/results/heldout_RUNLOG.jsonl'
 RERUN_LABEL = 'RERUN, không còn độc lập'
+# These historical sets were already exposed to development/review. A renamed
+# or reordered copy is not a new independent evaluation cohort.
+EXPOSED_DATASETS = ('heldout_set_v1', 'heldout_new_42', 'heldout_final')
 
 
 def normalize_question(question):
@@ -127,6 +130,23 @@ def git_status(root, *paths):
         return None
 
 
+def question_fingerprints(rows):
+    return sorted({hashlib.sha256(normalize_question(row["question"]).encode("utf-8")).hexdigest()
+                   for row in rows})
+
+
+def known_exposure(rows, data_dir):
+    keys = set(question_fingerprints(rows))
+    overlaps = {}
+    for name in EXPOSED_DATASETS:
+        path = data_dir / (name + ".jsonl")
+        known = [json.loads(line) for line in path.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+        count = len(keys.intersection(question_fingerprints(known)))
+        if count:
+            overlaps[name] = count
+    return overlaps
+
+
 def reserve_run(path, entry, rerun_reason=None):
     """Claim an input hash before scoring. An interrupted run still counts."""
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -138,9 +158,14 @@ def reserve_run(path, entry, rerun_reason=None):
     os.close(fd)
     try:
         old=[json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()] if path.exists() else []
-        repeated=any(row['golden_set_sha256']==entry['golden_set_sha256'] for row in old)
+        current_questions = set(entry.get('question_fingerprints', []))
+        repeated = bool(entry.get('known_exposure')) or any(
+            row['golden_set_sha256'] == entry['golden_set_sha256']
+            or current_questions.intersection(row.get('question_fingerprints', []))
+            for row in old
+        )
         if repeated and not (rerun_reason and rerun_reason.strip()):
-            raise ValueError('Hash này đã được chấm; cần --rerun-reason "<lý do>".')
+            raise ValueError('Hash hoặc câu hỏi đã được chấm/đã lộ; cần --rerun-reason "<lý do>".')
         record={**entry,'run_label':RERUN_LABEL if repeated else 'FROZEN',
                 'rerun_reason':rerun_reason.strip() if repeated else None}
         with path.open('a',encoding='utf-8',newline='\n') as stream:
@@ -182,7 +207,7 @@ def main():
     try:
         content = args.jsonl.read_bytes()
         development_paths = [ROOT/'evaluation/data'/f'{name}.jsonl' for name in (
-            'retrieval_set_v2','retrieval_set_v2_pre_H1','retrieval_set_v3','retrieval_set_v4','golden_set',
+            'retrieval_set_v2','retrieval_set_v2_pre_H1','retrieval_set_v3','retrieval_set_v4','golden_set','dev_v5',
         )]
         development = [(path.name,[json.loads(line) for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()])
                        for path in development_paths]
@@ -190,6 +215,10 @@ def main():
             rows,report=validate_file(content.decode('utf-8-sig'),development,conn,validate_heldout,normalize_question)
     except (OSError, ValueError) as error:
         parser.error(str(error))
+    exposure = known_exposure(rows, ROOT / 'evaluation/data')
+    if exposure:
+        report['warnings'].append('Trùng cohort đã lộ: ' + json.dumps(exposure, ensure_ascii=False)
+                                  + '; chỉ được báo cáo như rerun không độc lập.')
     print_validation(report)
     if report['blocking_errors']:
         return 2
@@ -201,6 +230,8 @@ def main():
         print('Cảnh báo: services/ hoặc database/ có thay đổi chưa commit.',file=sys.stderr)
     metadata = {'heldout':True, 'independence_warning':WARNING, 'git_commit':git_head(ROOT),
                 'golden_set_sha256':hashlib.sha256(content).hexdigest(),
+                'question_fingerprints':question_fingerprints(rows),
+                'known_exposure':exposure,
                 'source_sha256':{name:source_hash(ROOT,name) for name in ('services','database')},
                 'working_tree':git_status(ROOT), 'source_working_tree':changed,
                 'run_at_utc':datetime.now(timezone.utc).isoformat(),

@@ -1,10 +1,18 @@
 # Changelog
 
+## 2026-12-07 — Vòng T1: audit dữ liệu và chống tái sử dụng held-out
+
+- Audit read-only 6 bộ dữ liệu: golden generation 100, retrieval v4 182, dev_v5 23, heldout_set_v1 62, heldout_new_42 42, heldout_final 81. Golden có 6 bản ghi followup dư do trùng cả câu/lịch sử/user context (4 nhóm size); 100/100 golden và 182/182 v4 chưa có reviewed_by. Không tự đánh dấu đã duyệt hay xóa mẫu.
+- Heldout_final gồm 39 câu từ v1 + toàn bộ 42 câu mới; dev_v5 gồm 23 câu từ v1. RUNLOG có 3 lần cùng hash, 2 lần ghi rõ rerun không độc lập. Các bộ cũ đã lộ, dùng regression, không tuyên bố held-out độc lập. Không cộng N giữa phiên bản.
+- Thêm dev_v5 vào kiểm tra trùng development; kiểm tra overlap với các cohort held-out lịch sử và fingerprint câu hỏi trong RUNLOG (chống đổi ID/thứ tự/hash file). Trùng development bị chặn; cohort đã lộ chỉ chấm với lý do rerun và nhãn RERUN. Không sửa RUNLOG lịch sử.
+- Thêm audit JSON và review queue để nhóm duyệt reference/nhãn, 5 test. Audit không gọi provider/DB. Fingerprint chỉ phát hiện trùng chuẩn hóa, không chứng minh độc lập ngữ nghĩa; cần bộ câu mới do người thật giữ riêng đến khi đóng băng code. Chờ CI.
+- Không sửa frontend, seed, golden set hoặc điểm lịch sử.
+
 ## 2026-12-07 — Vòng S2.1: sửa hồi quy thông báo evaluator
 
 - Log Windows tại S2 `ee2132a`: 479 passed, 2 failed, 26 subtests passed (94,94 giây). Hai lỗi thuộc test_generation_llm_provenance: mixed sources và require-llm. Nguyên nhân chung là thiếu phép nối chuỗi khi in cảnh báo fallback, gây TypeError sau khi đã ghi báo cáo.
 - Tách nội dung cảnh báo thành biến và nối chuỗi rõ ràng; giữ nguyên hành vi chấm điểm, mã thoát, checkpoint và test cũ.
-- Thêm một test CLI thực thi với --judge-verified-templates và mock judge để xác nhận stderr, mã thoát, summary tách riêng và loại fallback provider. Chờ xác nhận pytest/CI mới. Không đổi frontend, seed, nhãn hay báo cáo lịch sử.
+- Thêm một test CLI thực thi với --judge-verified-templates và mock judge để xác nhận stderr, mã thoát, summary tách riêng và loại fallback provider. Xác nhận mốc `916bb39`: Windows **482 passed, 26 subtests passed** (94,41 giây); provenance **5 passed** (2,37 giây); GitHub Actions 47750020651 PASS. Không đổi frontend, seed, nhãn hay báo cáo lịch sử.
 
 ## 2026-12-07 — Vòng S2: kiểm chứng tồn kho theo tên, kết quả rỗng và đánh giá template
 
@@ -64,8 +72,8 @@
 | P | SKU, outfit, evidence và evaluator | Kiểm thử chức năng PASS; generation chưa đo lại |
 | Q | Nhận diện câu cần hỏi lại | v4 22/22; 444 test PASS, CI PASS |
 | R | Retrieval/ranking, ràng buộc catalog | R1/R2 PASS; full 182 mẫu, cap ablation có lợi |
-| S | Kiểm chứng câu trả lời Gemini | S1 PASS; S2 mở rộng verifier và cohort template, chờ CI |
-| T | Golden set và phương pháp chấm | Kế hoạch; không chỉnh nhãn để tăng điểm |
+| S | Kiểm chứng câu trả lời Gemini | S2.1 PASS 482 test; judge thật chưa đo |
+| T | Golden set và phương pháp chấm | T1 audit/guard đã thêm; review người thật còn thiếu |
 | U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |
 | V | Rà soát backend, bảo mật, tài liệu niên luận | Kế hoạch |
 
