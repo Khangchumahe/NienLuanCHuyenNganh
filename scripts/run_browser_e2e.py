@@ -1,0 +1,459 @@
+"""Run real-browser E2E against isolated Flask/SQLite and built React.
+
+No production/demo database, external LLM, real payment, or manual clicks.
+Run directly (not pytest: the project's conftest deliberately blocks sockets).
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from datetime import datetime, timezone
+from urllib.request import build_opener, ProxyHandler
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = ROOT / "frontend-ecommerce"
+SKU = "DEMO-AO-NAM-01-S"
+PASSWORD = "E2E-only-password-123!"
+NAME = "AURA Browser Test"
+PHONE = "0901234567"
+ADDRESS = "Dia chi thu nghiem E2E"
+REPORT_ROOT = ROOT / "artifacts" / "e2e"
+
+# Seed into a fresh directory; serve its images without writing repository assets.
+SERVER = """
+import os
+from pathlib import Path
+from database.db import ensure_schema
+from seed_products import seed_catalog
+db=Path(os.environ['AURA_DB_PATH'])
+assert db.name=='aura-e2e-marker.sqlite' and not db.exists()
+ensure_schema()
+static=db.parent/'static'
+assert seed_catalog(db,write_index_html=False,image_dir=static/'images/demo-products')['inserted']==150
+from app import app
+app.static_folder=str(static)
+@app.get('/api/e2e-ready')
+def e2e_ready():
+    return {'marker':os.environ['AURA_E2E_MARKER']}
+app.run(host='127.0.0.1',port=int(os.environ['AURA_E2E_BACKEND_PORT']),debug=False,use_reloader=False)
+"""
+
+def port_free(port):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", port))
+
+def wait_ready(url, process, predicate, timeout=60):
+    opener = build_opener(ProxyHandler({}))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"Server exited ({process.returncode}): {url}")
+        try:
+            with opener.open(url, timeout=2) as response:
+                if predicate(json.load(response)):
+                    return
+        except (OSError, ValueError):
+            pass
+        time.sleep(.25)
+    raise RuntimeError(f"Server not ready: {url}")
+
+def test_env(db, marker):
+    env = dict(os.environ)
+    for key in list(env):
+        if key in {"GOOGLE_API_KEY","GEMINI_API_KEY","FLASK_SECRET_KEY","SECRET_KEY",
+                   "ZALOPAY_KEY1","ZALOPAY_KEY2","MOMO_ACCESS_KEY","MOMO_SECRET_KEY",
+                   "CORS_ORIGINS","TRUST_PROXY","FLASK_COOKIE_SECURE","FLASK_COOKIE_SAMESITE",
+                   "MAX_PENDING_ORDERS_PER_USER","AURA_LLM_DEBUG","WERKZEUG_RUN_MAIN"}:
+            env.pop(key, None)
+    env.update(APP_ENV="test", AURA_DB_PATH=str(db), CHATBOT_MODE="rules",
+               PYTHON_DOTENV_DISABLED="1", AURA_SKIP_AUTO_BACKUP="1",
+               DISABLE_ORDER_EXPIRY_SCHEDULER="1", ALLOW_PAYMENT_SIMULATION="1",
+               SECRET_KEY=secrets.token_hex(32), ZALOPAY_KEY1=secrets.token_hex(32),
+               ZALOPAY_KEY2=secrets.token_hex(32), FLASK_DEBUG="0",
+               AURA_E2E="1", AURA_E2E_BACKEND_PORT="5500", AURA_E2E_MARKER=marker,
+               GEMINI_API_KEY="", GOOGLE_API_KEY="", NO_PROXY="127.0.0.1,localhost")
+    return env
+
+def stop(proc):
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=8)
+
+class Suite:
+    def __init__(self, browser, expect, db, base, artifacts):
+        self.browser, self.expect, self.db, self.base, self.artifacts = browser, expect, db, base, artifacts
+        self.results = []
+        self.contexts = []
+        self.page = None
+        self.errors = []
+
+    def new_page(self):
+        ctx = self.browser.new_context(base_url=self.base, service_workers="block",
+                                       viewport={"width":1440,"height":960})
+        self.contexts.append(ctx)
+        # No CDN, third-party payment gateway, or remote image requests.
+        ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith(self.base+"/") else route.abort())
+        page = ctx.new_page()
+        page.set_default_timeout(15000)
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        self.page = page
+        return page
+
+    def run(self, name, case):
+        started = time.monotonic()
+        self.errors = []
+        self.page = None
+        print(f"RUN  {name}", flush=True)
+        try:
+            case()
+            assert not self.errors, f"Uncaught browser errors: {self.errors}"
+            row = {"name":name,"status":"PASS"}
+        except Exception as exc:
+            row = {"name":name,"status":"FAIL","error":str(exc),"traceback":traceback.format_exc()}
+            if self.page is not None:
+                try:
+                    self.page.screenshot(path=str(self.artifacts/(name+".png")),full_page=True,timeout=5000)
+                    row["screenshot"] = name+".png"
+                except Exception:
+                    pass
+        finally:
+            for ctx in self.contexts:
+                ctx.close()
+            self.contexts.clear()
+        row["seconds"] = round(time.monotonic()-started,3)
+        self.results.append(row)
+        print(f"{row['status']} {name} ({row['seconds']}s)", flush=True)
+        if row["status"] == "FAIL":
+            print(row["error"], flush=True)
+
+    def api(self, page, path):
+        response = page.request.get(path)
+        assert response.ok, f"GET {path}: {response.status}"
+        body=response.json()
+        assert body["success"] is True, path
+        return body.get("data",body)
+
+    def stock(self, variant):
+        with sqlite3.connect(self.db) as conn:
+            return conn.execute("SELECT stock_quantity FROM product_variants WHERE id=?",(variant,)).fetchone()[0]
+
+    def product(self, page):
+        products=self.api(page,"/api/products")["products"]
+        assert len(products)==150, len(products)
+        for product in products:
+            for variant in product["variants"]:
+                if variant["sku"]==SKU:
+                    return product,variant
+        raise AssertionError("Missing seeded SKU")
+
+    def goto(self,page,path):
+        page.goto(self.base+"/#"+path)
+
+    def click_response(self,page,path,button,status):
+        with page.expect_response(lambda r: r.url==self.base+path and r.request.method=="POST") as pending:
+            button.click()
+        response=pending.value
+        assert response.status==status, f"{path}: expected {status}, got {response.status}"
+        return response.json()
+
+    def register_api(self,page):
+        email=f"e2e-{uuid4().hex}@example.test"
+        r=page.request.post("/api/auth/register",data={"email":email,"password":PASSWORD,"full_name":NAME,"phone":PHONE})
+        assert r.status==201, r.status
+        return email
+
+    def login_api(self,page,email):
+        r=page.request.post("/api/auth/login",data={"email":email,"password":PASSWORD})
+        assert r.ok, r.status
+
+    def register_form(self,page,email,status):
+        page.get_by_role("tab",name="Tạo tài khoản").click()
+        page.locator('input[autocomplete="name"]').fill(NAME)
+        page.locator('input[type="email"]').fill(email)
+        page.locator('input[autocomplete="new-password"]').fill(PASSWORD)
+        page.locator('input[type="tel"]').fill(PHONE)
+        return self.click_response(page,"/api/auth/register",page.locator('form button[type="submit"]'),status)
+
+    def login_form(self,page,email,password,status):
+        page.get_by_role("tab",name="Đăng nhập").click()
+        page.locator('input[type="email"]').fill(email)
+        page.locator('input[autocomplete="current-password"]').fill(password)
+        return self.click_response(page,"/api/auth/login",page.locator('form button[type="submit"]'),status)
+
+    def catalog_stylist(self):
+        p=self.new_page()
+        product,variant=self.product(p)
+        categories=self.api(p,"/api/categories")["categories"]
+        assert len(categories)==6
+        self.goto(p,"/")
+        self.expect(p.get_by_text("150 sản phẩm đang được công bố trên backend",exact=True)).to_be_visible()
+        self.goto(p,"/catalog")
+        self.expect(p.get_by_text("150 sản phẩm",exact=True)).to_be_visible()
+        nav=p.get_by_role("navigation",name="Danh mục sản phẩm")
+        for category in categories:
+            nav.get_by_role("button",name=category["name"],exact=True).click()
+            self.expect(p).to_have_url(re.compile(r"cat="+str(category["id"])+r"$"))
+            self.expect(p.get_by_text("25 sản phẩm",exact=True)).to_be_visible()
+            # Wait for fresh catalog; matching count alone cannot distinguish categories.
+            self.expect(p.locator('a[href^="#/product/"] h3')).to_have_count(24)
+            expected=self.api(p,"/api/products?category_id="+str(category["id"]))["products"][0]["name"]
+            self.expect(p.get_by_role("heading",name=expected,exact=True)).to_be_visible()
+        nav.get_by_role("button",name="Tất cả",exact=True).click()
+        p.get_by_role("textbox",name="Tìm sản phẩm").fill("Áo Sơ Mi Nam Oxford")
+        p.get_by_role("button",name="Tìm kiếm",exact=True).click()
+        p.get_by_role("heading",name=product["name"],exact=True).click()
+        self.expect(p.get_by_role("heading",name=product["name"],exact=True)).to_be_visible()
+        p.get_by_role("button",name=re.compile(SKU+r"\b")).click()
+        p.get_by_role("link",name="Hỏi Stylist",exact=True).click()
+        self.expect(p.get_by_role("textbox",name="Tin nhắn")).to_have_value(re.compile(SKU))
+        with p.expect_response(lambda r:r.url.endswith("/api/ai/chat") and r.request.method=="POST") as pending:
+            p.get_by_role("button",name="Gửi",exact=True).click()
+        response=pending.value
+        assert response.ok
+        sent=response.request.post_data_json
+        assert sent["product_id"]==product["id"]
+        answer=response.json()["data"]["answer"]
+        assert str(self.stock(variant["id"])) in answer, answer
+        self.expect(p.get_by_text(answer,exact=True)).to_be_visible()
+        p.get_by_role("button",name="Cuộc tư vấn mới").click()
+        p.get_by_role("textbox",name="Tin nhắn").fill("Tìm áo sơ mi nam dưới 500k")
+        with p.expect_response(lambda r:r.url.endswith("/api/ai/chat") and r.request.method=="POST") as pending:
+            p.get_by_role("button",name="Gửi",exact=True).click()
+        body=pending.value.json()["data"]
+        assert body["recommended_products"], "No backend recommendations"
+        recommended=body["recommended_products"][0]
+        p.get_by_role("link",name="Xem chi tiết sản phẩm",exact=True).first.click()
+        self.expect(p).to_have_url(re.compile(r"#/product/"+str(recommended["id"])+r"$"))
+        self.expect(p.get_by_role("heading",name=recommended["name"],exact=True)).to_be_visible()
+
+    def auth(self):
+        p=self.new_page()
+        email=f"e2e-{uuid4().hex}@example.test"
+        self.goto(p,"/account")
+        self.expect(p).to_have_url(re.compile(r"#/login\?next="))
+        self.register_form(p,email,201)
+        self.expect(p.get_by_role("status")).to_contain_text("Đã tạo tài khoản")
+        self.register_form(p,email,400)
+        self.expect(p.get_by_role("alert").first).to_be_visible()
+        self.login_form(p,email,"wrong-password",401)
+        self.expect(p.get_by_role("alert").first).to_be_visible()
+        self.login_form(p,email,PASSWORD,200)
+        self.expect(p).to_have_url(re.compile(r"#/account$"))
+        self.expect(p.get_by_text(email,exact=True)).to_be_visible()
+        self.expect(p.get_by_text(NAME,exact=True)).to_be_visible()
+        self.expect(p.get_by_text("CUSTOMER",exact=True)).to_be_visible()
+        p.reload()
+        self.expect(p.get_by_text(email,exact=True)).to_be_visible()
+        p.get_by_role("link",name="Xem hồ sơ").click()
+        self.expect(p.get_by_role("heading",name="Hồ sơ khách hàng")).to_be_visible()
+        storage=p.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
+        assert PASSWORD not in storage and email not in storage and "csrf" not in storage.lower()
+        self.click_response(p,"/api/auth/logout",p.get_by_role("button",name="Đăng xuất",exact=True),200)
+        assert p.request.get("/api/auth/me").status==401
+        self.goto(p,"/account")
+        self.expect(p).to_have_url(re.compile(r"#/login\?next="))
+
+    def add(self,p,product,variant,quantity=1):
+        self.goto(p,"/product/"+str(product["id"]))
+        p.get_by_role("button",name=re.compile(re.escape(variant["sku"])+r"\b")).click()
+        p.get_by_role("spinbutton",name="Số lượng mua").fill(str(quantity))
+        p.get_by_role("button",name="Thêm vào giỏ",exact=True).click()
+        self.expect(p.get_by_text("Đã thêm sản phẩm vào giỏ hàng",exact=True)).to_be_visible()
+
+    def cart(self):
+        p=self.new_page()
+        product,v=self.product(p)
+        before=self.stock(v["id"])
+        self.add(p,product,v,2)
+        self.add(p,product,v,1)
+        second=next(x for x in product["variants"] if x["size"]=="M")
+        self.add(p,product,second,1)
+        self.goto(p,"/cart")
+        self.expect(p.get_by_role("heading",name="Giỏ hàng (4)")).to_be_visible()
+        price=round(product["discount_price"] if product["discount_price"] is not None else product["price"])
+        self.expect(p.get_by_text(f"{price*4:,}".replace(",","."),exact=False).first).to_be_visible()
+        p.get_by_role("button",name=f"Giảm số lượng biến thể {v['id']}").click()
+        self.expect(p.get_by_role("heading",name="Giỏ hàng (3)")).to_be_visible()
+        p.get_by_role("button",name=f"Tăng số lượng biến thể {v['id']}").click()
+        p.reload()
+        self.expect(p.get_by_role("heading",name="Giỏ hàng (4)")).to_be_visible()
+        rows=p.evaluate("JSON.parse(localStorage.getItem('aura-fashion:cart-ui4'))")
+        assert sorted(x["quantity"] for x in rows)==[1,3]
+        assert all(set(x)=={"product_id","variant_id","quantity"} for x in rows)
+        assert self.stock(v["id"])==before
+        self.goto(p,"/product/"+str(product["id"]))
+        p.get_by_role("button",name=re.compile(SKU+r"\b")).click()
+        p.get_by_role("spinbutton",name="Số lượng mua").fill(str(before))
+        self.expect(p.get_by_role("button",name="Thêm vào giỏ",exact=True)).to_be_disabled()
+        xl=next(x for x in product["variants"] if x["size"]=="XL")
+        p.get_by_role("button",name=re.compile(re.escape(xl["sku"])+r"\b")).click()
+        p.get_by_role("spinbutton",name="Số lượng mua").fill("21")
+        self.expect(p.get_by_role("button",name="Thêm vào giỏ",exact=True)).to_be_disabled()
+        self.goto(p,"/cart")
+        p.get_by_role("button",name="Xóa",exact=True).first.click()
+        self.expect(p.get_by_role("button",name="Xóa",exact=True)).to_have_count(1)
+        p.get_by_role("button",name="Xóa giỏ hàng",exact=True).click()
+        self.expect(p.get_by_text("Giỏ hàng đang trống.",exact=True)).to_be_visible()
+
+    def create_order(self,p):
+        product,variant=self.product(p)
+        before=self.stock(variant["id"])
+        self.add(p,product,variant)
+        self.goto(p,"/cart")
+        p.get_by_role("link",name="Tiến hành tạo đơn").click()
+        self.expect(p.get_by_role("heading",name="Tạo đơn hàng thử nghiệm")).to_be_visible()
+        p.get_by_label("Họ tên",exact=True).fill(NAME)
+        p.get_by_label("Điện thoại thử nghiệm").fill(PHONE)
+        p.get_by_label("Địa chỉ thử nghiệm").fill(ADDRESS)
+        submit=p.get_by_role("button",name="Xác nhận tạo đơn")
+        self.expect(submit).to_be_disabled()
+        p.get_by_role("checkbox").check()
+        body=self.click_response(p,"/api/customer/checkout",submit,201)
+        data=body.get("data",body)
+        assert data["status"]=="PENDING_PAYMENT"
+        assert data["total_amount"]==round(product["discount_price"] if product["discount_price"] is not None else product["price"])
+        self.expect(p.get_by_text(data["order_code"],exact=True)).to_be_visible()
+        assert self.stock(variant["id"])==before-1
+        p.get_by_role("link",name="Xem đơn và thanh toán mô phỏng").click()
+        self.expect(p.get_by_text("Trạng thái: PENDING_PAYMENT",exact=True)).to_be_visible()
+        p.reload()
+        self.expect(p.get_by_text(re.compile(data["transaction_code"]))).to_be_visible()
+        return data,variant,before
+
+    def pay(self,p,sample,otp,status,code=None):
+        p.get_by_label("Phương thức mẫu").select_option(sample)
+        p.get_by_label("OTP thử nghiệm",exact=True).fill(otp)
+        body=self.click_response(p,"/api/payment/process-card",p.get_by_role("button",name="Xác nhận thanh toán mô phỏng"),status)
+        if code:
+            assert body["error_code"]==code, body
+        # Ensure the authoritative read-back and newly mounted panel have settled.
+        if status==200:
+            self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
+            self.expect(p.get_by_role("heading",name="Thanh toán mô phỏng",exact=True)).to_have_count(0)
+        else:
+            self.expect(p.get_by_role("status").filter(has_text=re.compile("OTP|từ chối"))).to_be_visible()
+            self.expect(p.get_by_label("Phương thức mẫu")).to_have_value("")
+            self.expect(p.get_by_text("Trạng thái: PENDING_PAYMENT",exact=True)).to_be_visible()
+
+    def payment(self,sample,negative=False):
+        p=self.new_page()
+        email=self.register_api(p)
+        self.login_api(p,email)
+        order,variant,before=self.create_order(p)
+        methods=self.api(p,"/api/payment/test-cards")
+        samples={x["id"]:x for x in methods["cards"]+methods["wallets"]}
+        if negative:
+            self.pay(p,sample,"000000",400,"INVALID_OTP")
+            assert self.stock(variant["id"])==before-1
+            self.pay(p,"visa_declined",samples["visa_declined"]["otp"],400,"INSUFFICIENT_FUNDS")
+            assert self.stock(variant["id"])==before-1
+        self.pay(p,sample,samples[sample]["otp"],200)
+        path="/api/customer/orders/"+str(order["order_id"])
+        detail=self.api(p,path)
+        assert detail["order"]["status"]=="PAID" and detail["payment"] is None
+        assert self.stock(variant["id"])==before-1
+        storage=p.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
+        assert samples[sample]["otp"] not in storage and order["transaction_code"] not in storage and "csrf" not in storage.lower()
+        p.reload()
+        self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
+        self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
+        assert self.api(p,path)["payment"] is None
+
+    def cancel_and_owner(self):
+        p=self.new_page()
+        self.login_api(p,self.register_api(p))
+        order,variant,before=self.create_order(p)
+        path="/api/customer/orders/"+str(order["order_id"])
+        other=self.new_page()
+        self.login_api(other,self.register_api(other))
+        assert other.request.get(path).status==404
+        self.goto(other,"/order/"+str(order["order_id"]))
+        self.expect(other.get_by_role("alert")).to_contain_text("Không tìm thấy")
+        self.expect(other.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
+        self.page=p
+        p.once("dialog",lambda d:d.accept())
+        self.click_response(p,path+"/cancel",p.get_by_role("button",name="Hủy đơn chờ thanh toán"),200)
+        self.expect(p.get_by_text("Trạng thái: CANCELLED",exact=True)).to_be_visible()
+        assert self.stock(variant["id"])==before
+        detail=self.api(p,path)
+        assert detail["payment"] is None
+        csrf=self.api(p,"/api/auth/me")["csrf_token"]
+        assert p.request.post(path+"/cancel",data={},headers={"X-CSRF-Token":csrf}).status==409
+        assert self.stock(variant["id"])==before
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--headed",action="store_true",help="Show Chromium while testing")
+    args=parser.parse_args()
+    from playwright.sync_api import sync_playwright, expect
+    marker=uuid4().hex
+    artifacts=REPORT_ROOT/(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")+"-"+marker[:8])
+    artifacts.mkdir(parents=True)
+    results=[]
+    backend=frontend=None
+    started=time.monotonic()
+    try:
+        with tempfile.TemporaryDirectory(prefix="aura-e2e-") as temp:
+            db=Path(temp)/"aura-e2e-marker.sqlite"
+            env=test_env(db,marker)
+            port_free(5500);port_free(5517)
+            node=shutil.which("node")
+            if not node: raise RuntimeError("Node.js not found")
+            vite=FRONTEND/"node_modules/vite/bin/vite.js"
+            if not vite.is_file(): raise RuntimeError("Run npm ci in frontend-ecommerce first")
+            with (artifacts/"build.log").open("w",encoding="utf-8") as log:
+                subprocess.run([node,str(vite),"build"],cwd=FRONTEND,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=120)
+            with (artifacts/"flask.log").open("w",encoding="utf-8") as backlog,(artifacts/"vite.log").open("w",encoding="utf-8") as frontlog:
+                try:
+                    backend=subprocess.Popen([sys.executable,"-c",SERVER],cwd=ROOT,env=env,stdout=backlog,stderr=subprocess.STDOUT)
+                    wait_ready("http://127.0.0.1:5500/api/e2e-ready",backend,lambda d:d.get("marker")==marker)
+                    frontend=subprocess.Popen([node,str(vite),"preview","--host","127.0.0.1","--port","5517","--strictPort"],cwd=FRONTEND,env=env,stdout=frontlog,stderr=subprocess.STDOUT)
+                    base="http://127.0.0.1:5517"
+                    wait_ready(base+"/api/e2e-ready",frontend,lambda d:d.get("marker")==marker)
+                    with sync_playwright() as pw:
+                        browser=pw.chromium.launch(headless=not args.headed)
+                        try:
+                            suite=Suite(browser,expect,db,base,artifacts)
+                            for name,case in [
+                                ("catalog_stylist",suite.catalog_stylist),
+                                ("authentication",suite.auth),
+                                ("cart",suite.cart),
+                                ("credit_otp_decline_success",lambda:suite.payment("visa_success",True)),
+                                ("atm_success",lambda:suite.payment("napas_ncb_success")),
+                                ("zalopay_wallet_success",lambda:suite.payment("zalopay_wallet")),
+                                ("momo_wallet_success",lambda:suite.payment("momo_wallet")),
+                                ("owner_cancel_restore",suite.cancel_and_owner),
+                            ]:
+                                suite.run(name,case)
+                            results=suite.results
+                        finally:
+                            browser.close()
+                finally:
+                    stop(frontend);stop(backend)
+    except Exception as exc:
+        results.append({"name":"setup_or_runner","status":"FAIL","error":str(exc),"traceback":traceback.format_exc()})
+    report={"protocol":"aura-browser-e2e-v1","utc":datetime.now(timezone.utc).isoformat(),
+            "mode":"rules","database":"fresh temporary seeded catalog","seconds":round(time.monotonic()-started,3),
+            "passed":sum(r["status"]=="PASS" for r in results),"failed":sum(r["status"]=="FAIL" for r in results),
+            "cases":results}
+    (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    print(f"\nE2E: {report['passed']} passed, {report['failed']} failed; report: {artifacts/'report.json'}",flush=True)
+    return 0 if report["passed"]==8 and report["failed"]==0 else 1
+
+if __name__=="__main__":
+    sys.exit(main())

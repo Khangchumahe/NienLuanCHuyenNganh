@@ -58,3 +58,7 @@ UI.4 18/18 PASS, Node 27/27, CI PASS. Tạo đơn bằng POST /api/customer/chec
 ## UI.5.2 — Payment simulator
 
 UI.5.1 20/20 PASS. Backend contract mới trên frontend branch: owner GET /api/customer/orders/:id trả payment pending reference tối thiểu, không trả khóa/checksum; null khi không pending. Chạy Flask từ D:\\NienLuan_frontend, dùng DB demo riêng (APP_ENV=development, CHATBOT_MODE=rules, seed 150); không dùng DB evaluation. Tạo đơn, mở chi tiết, F5 vẫn có TRX. Chọn thẻ/ví mẫu backend; OTP sai và thẻ decline giữ pending/kho đã trừ, sau đó hủy hoặc thanh toán. Thanh toán thành công PAID không trừ kho thêm; hủy pending CANCELLED hoàn kho đúng một lần. Kiểm thử owner/nonowner, CSRF, mẫu credit/ATM/wallet, reload, không lưu OTP/thẻ, lỗi mạng read-back. 49 Node tests và 3 pytest mới; chờ CI/local. Không gọi ZaloPay/MoMo thật.
+
+## Browser automation
+
+Xem docs/BROWSER_E2E.md. Từ UI.5.2 ưu tiên E2E thật và CI; giữ các kết quả thủ công đã xác nhận trước đây. Không đánh dấu những mục không được assert.

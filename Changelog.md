@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.5.2: bổ sung browser automation thay checklist thủ công
+
+- UI.5.2 tại 71676de: CI backend 47838785472 và frontend 47838785500 PASS; người dùng yêu cầu tự động hóa thay vì nhập từng testcase. Chưa xác nhận checklist browser thủ công, không tự đánh dấu 24/24.
+- Thêm Python Playwright Chromium runner scripts/run_browser_e2e.py (8 kịch bản: catalog/Stylist, auth, cart, credit OTP sai/decline/success, ATM, ZaloPay, MoMo, owner/cancel/restore). Dùng React build/preview 5517, Flask test 5500, DB tạm 150 sản phẩm và ảnh tạm; marker readiness qua proxy, rules, khóa thanh toán test ngẫu nhiên, scheduler tắt, không dùng DB demo/eval/production hoặc gọi gateway. Browser chặn request ngoài loopback; test data giả. Kiểm tra API response, DOM, stock SQLite, báo cáo JSON/ảnh lỗi/log, exit nonzero nếu fail. Workflow Browser E2E tự chạy trên push frontend và upload artifact. Chưa chạy thành công ở thời điểm commit; cần xác nhận CI, sửa lỗi automation nếu có. Không đổi nghiệp vụ/backend/evaluation hoặc merge. Không coi 8 scenario là toàn bộ 24 mục UI.5.2 đã pass; cần đối chiếu coverage.
+
 ## 2026-12-07 — UI.5.2: thanh toán mô phỏng và hủy đơn
 
 - React đọc danh sách thẻ/ví mẫu từ GET /api/payment/test-cards, chọn mẫu + nhập OTP thử nghiệm, POST /api/payment/process-card với CSRF; không cho nhập số thẻ/ví thật, không gửi amount/checksum, không gọi gateway bên ngoài. Hủy đơn qua POST /api/customer/orders/:id/cancel. Luôn đọc lại trạng thái đơn từ server sau thành công/lỗi/mất mạng, không tự đặt PAID/CANCELLED hoặc tự retry. Thẻ decline/OTP sai giữ PENDING_PAYMENT và kho đã trừ, hủy hoàn kho. Không lưu OTP/thẻ/token vào localStorage.
