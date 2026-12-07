@@ -418,9 +418,37 @@ class Suite:
         return data,variant,before
 
     def pay(self,p,sample,otp,status,code=None):
+        methods=self.api(p,"/api/payment/test-cards")
+        fixture=next(x for x in methods["cards"]+methods["wallets"] if x["id"]==sample)
         p.get_by_label("Phương thức mẫu").select_option(sample)
+        if "phone" in fixture:
+            field=p.get_by_label("Số điện thoại ví mẫu",exact=True)
+            self.expect(field).to_have_value("")
+            field.fill(fixture["phone"])
+        else:
+            number=p.get_by_label("Số thẻ mẫu",exact=True)
+            self.expect(number).to_have_value("")
+            number.fill(fixture["card_number"])
+            p.get_by_label("Ngày hết hạn",exact=True).fill("01/20" if code=="EXPIRED_CARD" else fixture["expiry_date"])
+            if fixture["category"]=="CREDIT":
+                p.get_by_label("CVV mẫu",exact=True).fill("999" if code=="INVALID_CVV" else fixture["cvv"])
+            else:
+                self.expect(p.get_by_label("CVV mẫu",exact=True)).to_have_count(0)
         p.get_by_label("OTP thử nghiệm",exact=True).fill(otp)
-        body=self.click_response(p,"/api/payment/process-card",p.get_by_role("button",name="Xác nhận thanh toán mô phỏng"),status)
+        with p.expect_response(lambda r:r.url==self.base+"/api/payment/process-card" and r.request.method=="POST") as pending:
+            p.get_by_role("button",name="Xác nhận thanh toán mô phỏng").click()
+        response=pending.value
+        assert response.status==status,response.status
+        sent=response.request.post_data_json
+        assert sent["otp"]==otp and "amount" not in sent
+        if "phone" in fixture:
+            assert sent["wallet_data"]=={"phone":fixture["phone"]} and "card_data" not in sent
+        else:
+            assert sent["card_data"]["card_number"]==fixture["card_number"].replace(" ","")
+            assert sent["card_data"]["expiry_date"]==("01/20" if code=="EXPIRED_CARD" else fixture["expiry_date"])
+            assert sent["card_data"]["cvv"]==("999" if code=="INVALID_CVV" else fixture["cvv"])
+        body=response.json()
+        assert re.search(r"#/order/[1-9]\d*$",p.url),p.url
         if code:
             assert body["error_code"]==code, body
         # Ensure the authoritative read-back and newly mounted panel have settled.
@@ -428,7 +456,7 @@ class Suite:
             self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
             self.expect(p.get_by_role("heading",name="Thanh toán mô phỏng",exact=True)).to_have_count(0)
         else:
-            self.expect(p.get_by_role("status").filter(has_text=re.compile("OTP|từ chối"))).to_be_visible()
+            self.expect(p.get_by_role("status").filter(has_text=re.compile("OTP|từ chối|CVV|hết hạn"))).to_be_visible()
             self.expect(p.get_by_label("Phương thức mẫu")).to_have_value("")
             self.expect(p.get_by_text("Trạng thái: PENDING_PAYMENT",exact=True)).to_be_visible()
 
@@ -440,6 +468,23 @@ class Suite:
         methods=self.api(p,"/api/payment/test-cards")
         samples={x["id"]:x for x in methods["cards"]+methods["wallets"]}
         if negative:
+            p.get_by_label("Phương thức mẫu").select_option(sample)
+            p.get_by_label("Số thẻ mẫu",exact=True).fill("0000000000000000")
+            p.get_by_label("Ngày hết hạn",exact=True).fill(samples[sample]["expiry_date"])
+            p.get_by_label("CVV mẫu",exact=True).fill(samples[sample]["cvv"])
+            p.get_by_label("OTP thử nghiệm",exact=True).fill(samples[sample]["otp"])
+            requests=[]
+            def capture(r):
+                if r.url.endswith("/api/payment/process-card"):requests.append(r.url)
+            p.on("request",capture)
+            p.get_by_role("button",name="Xác nhận thanh toán mô phỏng").click()
+            self.expect(p.get_by_role("alert").filter(has_text="Số thẻ phải khớp")).to_be_visible()
+            assert not requests
+            assert self.stock(variant["id"])==before-1
+            p.remove_listener("request",capture)
+            p.reload()
+            self.pay(p,sample,samples[sample]["otp"],400,"INVALID_CVV")
+            self.pay(p,sample,samples[sample]["otp"],400,"EXPIRED_CARD")
             self.pay(p,sample,"000000",400,"INVALID_OTP")
             assert self.stock(variant["id"])==before-1
             self.pay(p,"visa_declined",samples["visa_declined"]["otp"],400,"INSUFFICIENT_FUNDS")
@@ -451,6 +496,7 @@ class Suite:
         assert self.stock(variant["id"])==before-1
         storage=p.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
         assert samples[sample]["otp"] not in storage and order["transaction_code"] not in storage and "csrf" not in storage.lower()
+        assert samples[sample].get("card_number",samples[sample].get("phone","not-present")) not in storage
         p.reload()
         self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
         self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)

@@ -17,3 +17,25 @@ test('OTP and insufficient funds errors are server rejections, not a successful 
 test('network uncertainty never retries and requires read-back',async()=>{let calls=0;await assert.rejects(paySample(data,samples,'credit-test','111111','csrf',{fetcher:async()=>{calls++;throw Error('offline')}}),e=>e.uncertain);assert.equal(calls,1);});
 test('cancel by owner order ID only and requires matching server confirmation',async()=>{const m=mock({success:true,order_id:5,new_status:'CANCELLED'});await cancelPending(data,'csrf',m);assert.equal(m.calls[0].path,'/api/customer/orders/5/cancel');assert.equal(m.calls[0].options.headers['X-CSRF-Token'],'csrf');assert.deepEqual(JSON.parse(m.calls[0].options.body),{});await assert.rejects(cancelPending({...data,order:{...data.order,status:'PAID'}},'csrf',m));await assert.rejects(cancelPending(data,'csrf',mock({success:true,order_id:6,new_status:'CANCELLED'})),e=>e.uncertain);});
 test('no CSRF no mutation and non-owner rejection surfaces',async()=>{const m=mock({success:true});await assert.rejects(paySample(data,samples,'credit-test','111111','',m));await assert.rejects(cancelPending(data,'',m));assert.equal(m.calls.length,0);await assert.rejects(cancelPending(data,'csrf',mock({success:false,error:'Not found'},404)),e=>e.status===404);});
+
+import {enteredPaymentBody,payEntered,pendingPaymentIssue} from '../src/lib/paymentApi.js';
+const enteredSamples=normalizeSamples({cards:[{id:'card',category:'CREDIT',brand:'Visa',card_number:'4111 1111 1111 1111',expiry_date:'12/30',cvv:'123',otp:'111111'},{id:'atm',category:'ATM',brand:'Napas',card_number:'9704 3666 1234 5678',expiry_date:'03/30',cvv:'',otp:'123456'}],wallets:[{id:'momo',name:'MoMo',phone:'0909999888',otp:'111111'},{id:'zalo',name:'ZaloPay',phone:'0912345678',otp:'111111'}]});
+test('manual entry sends entered test card fields instead of overwriting with defaults',()=>{
+ const b=enteredPaymentBody(data,enteredSamples,'card',{number:'4111-1111-1111-1111',expiry:'01/25',cvv:'999',otp:'000000'});
+ assert.deepEqual(b.card_data,{card_number:'4111111111111111',expiry_date:'01/25',cvv:'999'});assert.equal(b.otp,'000000');assert.equal('amount' in b,false);
+});
+test('ATM manual entry does not send CVV from another method',()=>{
+ const b=enteredPaymentBody(data,enteredSamples,'atm',{number:'9704366612345678',expiry:'03/30',cvv:'999',otp:'123456'});assert.equal(b.payment_type,'ATM');assert.equal(b.card_data.cvv,'');
+});
+test('wallet manual entry matches selected provider and never includes card data',()=>{
+ for(const s of enteredSamples.slice(2)){const b=enteredPaymentBody(data,enteredSamples,s.id,{phone:s.phone,otp:'111111',number:'4111111111111111'});assert.deepEqual(b.wallet_data,{phone:s.phone});assert.equal('card_data' in b,false);}
+ assert.throws(()=>enteredPaymentBody(data,enteredSamples,'momo',{phone:'0912345678',otp:'111111'}));
+});
+test('unknown identity and malformed fields never cause a POST',async()=>{
+ const m=mock({success:true});for(const fields of [{number:'1234567890123456',expiry:'12/30',cvv:'123',otp:'111111'},{number:'4111111111111111',expiry:'bad',cvv:'123',otp:'111111'},{number:'4111111111111111',expiry:'12/30',cvv:'',otp:'111111'}])await assert.rejects(payEntered(data,enteredSamples,'card',fields,'csrf',m));assert.equal(m.calls.length,0);
+});
+test('manual payment verifies response identity and requires pending owner metadata',async()=>{
+ const m=mock({success:true,order_id:5,transaction_code:data.payment.transaction_code});await payEntered(data,enteredSamples,'momo',{phone:'0909999888',otp:'111111'},'csrf',m);assert.equal(m.calls.length,1);assert.equal(m.calls[0].options.headers['X-CSRF-Token'],'csrf');
+ await assert.rejects(payEntered({...data,payment:null},enteredSamples,'momo',{phone:'0909999888',otp:'111111'},'csrf',m));
+ assert.match(pendingPaymentIssue({order:data.order}),/NienLuan_frontend/);assert.match(pendingPaymentIssue({...data,payment:null}),/PENDING/);assert.equal(pendingPaymentIssue(data),'');
+});

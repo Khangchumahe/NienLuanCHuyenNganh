@@ -53,3 +53,5 @@ python evaluation/run_generation_eval.py `
 
 Giữ model Gemini gemini-3.5-flash-lite, Ollama qwen2.5:7b, bge-m3, timeout 300s; không đổi key/model giữa cohort. Chỉ chạy sau kiểm tra checkpoint và provider, báo cáo trung thực coverage. Không thêm kết quả offline vào U3.5. Sau U3.5, review V, diff nhánh, xác định nếu thay source signature thì cần cohort đánh giá mới; merge chỉ sau phê duyệt người dùng.
 
+
+Thanh toán: nếu API GET /api/customer/orders/:id thiếu payment, kiểm tra Flask chạy đúng worktree frontend và restart. Không dùng DB eval; không tạo mã giao dịch giả. Form React nhập mẫu trực tiếp, không chuyển Flask; MoMo/ZaloPay mô phỏng nội bộ không gọi sandbox gateway. CI mới cần xác nhận.

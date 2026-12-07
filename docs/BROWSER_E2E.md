@@ -33,3 +33,5 @@ Từ UI.6.3: xem docs/FULL_REGRESSION.md, chạy một lệnh tổng hợp tại
 UI.6.4 và UI.7: reviews + dashboard/system + staff order + admin catalog/inventory, tổng 15 scenario dự kiến. Chờ CI.
 
 UI.8 candidate: responsive_smoke viewport 390px, 16 scenario. Chờ CI và UX review.
+
+Manual-entry payment: E2E nhập thẻ/expiry/CVV/phone/OTP qua form, kiểm tra sai CVV/hạn/OTP, card ngoài fixture bị chặn, cả hai ví, không redirect. Tổng 16 scenario, 85 Node tests dự kiến. Chờ CI.

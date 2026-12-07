@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Thanh toán React: nhập thẻ/ví mẫu trực tiếp
+
+- Người dùng báo ảnh thiếu pending transaction và yêu cầu nhập thẻ giống Flask, MoMo/ZaloPay sandbox ngay React. Backend hiện là simulator nội bộ không gọi gateway; không giả định có merchant credentials hay sandbox network thật. Phân biệt API cũ thiếu payment với payment null/mismatch, hướng dẫn chạy Flask cùng worktree frontend; chưa xác minh DB/process local người dùng, không tự sửa dữ liệu.
+- React nhập số thẻ/hạn/CVV (ATM không CVV), hoặc số điện thoại ví MoMo/ZaloPay; OTP nhập riêng; hướng dẫn fixture từ API, nút điền mẫu tùy chọn (không OTP). Chặn số thẻ/phone không khớp fixture trước gửi, gửi đúng giá trị nhập của fixture cho backend kiểm tra CVV/hạn/OTP, không persist, không redirect Flask hay gateway. Bỏ link Cổng Flask ở trang chi tiết đơn. Giữ owner/CSRF/idempotency/read-back, không thay payment service/evaluation/backend frozen.
+- Thêm 5 Node tests (85 dự kiến), mở rộng 4 scenario thanh toán E2E hiện có với nhập tay tự động, CVV sai/hạn quá hạn, từ chối thẻ không mẫu không POST, OTP/decline, ATM, ví thật theo fixture, giữ 16 scenario. Chờ CI, không tuyên bố PASS mới. Không merge.
+
 ## 2026-12-07 — Mốc frontend tích hợp UI.6.4–UI.8: CI xanh
 
 - Tại 266e9a1, CI backend 47854393559, frontend 47854393410, Browser E2E 47854393328, Full Regression 47854393420 đều success. Đọc log Full Regression: 532 pytest + 26 subtests PASS (37.04s), compile 129 tracked Python, Node 80/80, offline/dry-run PASS, build/E2E 16/16, 0 runner errors, 6/6 stages PASS. CI browser riêng xác nhận review 4.335s, dashboard/system 1.127s, staff order 2.123s, admin catalog/inventory 2.305s, responsive smoke 0.645s. Giữ lịch sử lỗi và bản sửa trước; các kịch bản chính UI.6.4/UI.7 đã xác nhận, UI.8 đạt gate CI tự động; Windows tổng hợp cuối đợt và review UX/production vẫn chưa thực hiện. Không yêu cầu local từng stage.
