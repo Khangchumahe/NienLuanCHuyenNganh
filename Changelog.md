@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07 — Khởi tạo nhánh tích hợp frontend
+
+- Tạo `chatgpt/frontend` từ `84af61e`, tách khỏi backend thực nghiệm. Kiểm tra ZIP Catalog V2 73 files, hash SHA-256 `9bc627bd560343d7b40ae93852a3542646e48cf7df38db1bae05df24e8f3af34`; chuẩn bị script import chính xác và roadmap đầy đủ tại `docs/FRONTEND_INTEGRATION.md`. Chưa nhập source UI vào GitHub ở commit này; chờ chạy script local. Không sửa backend/evaluator, không merge main, không đổi dữ liệu/checkpoint U3.5. UI.2 còn 3 kiểm thử chưa xác nhận, thực hiện tuần tự trước UI.3.
+
 ## 2026-12-07 — Demo frontend: Stylist và catalog SQLite (U3.5 tạm dừng)
 
 - Người dùng xác nhận UI Catalog V2 local 5/8 PASS: trang chủ dữ liệu thật, catalog 150 sản phẩm, tìm Áo Sơ Mi Nam Oxford, mở chi tiết, giá/size/SKU/tồn kho. Trước đó ảnh cổng 5173 vẫn hiện mock catalog trong khi Flask 5000 đúng; sau hướng dẫn chạy bản Catalog API trong thư mục riêng, checklist xác nhận catalog thật. Ba mục chưa xác nhận (không phải FAIL): lọc 6 danh mục, detail → Stylist, Stylist card → detail. Chưa merge frontend; chưa có log build/test local mới. Không sửa backend/evaluator, không đổi checkpoint U3.5.
