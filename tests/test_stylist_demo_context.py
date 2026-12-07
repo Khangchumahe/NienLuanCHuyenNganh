@@ -43,3 +43,13 @@ def test_reset_only_stylist_profile(monkeypatch):
     with client.session_transaction() as sess:
         assert not sess["aura_stylist_profile"].get("weight_kg")
         assert sess["unrelated_marker"] == "keep"
+
+
+def test_gender_reply_retains_immediate_catalog_request():
+    q = _effective_query("Mua cho nam", ["Tìm áo sơ mi"])
+    assert "Tìm áo sơ mi" in q and detect_gender(q) == "nam"
+
+
+def test_size_chain_cannot_scan_past_policy_after_short_reply():
+    q = _effective_query("Cao 190 cm", ["Tôi nặng 150kg thì mặc size gì?", "Chính sách đổi trả thế nào?", "Mua cho nam"])
+    assert q == "Cao 190 cm"

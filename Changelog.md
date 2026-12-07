@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 — Stylist: giới hạn ngữ cảnh sau chuyển chủ đề
+
+- CI 06b997b: frontend 47875456100 PASS, browser 47875456026 PASS (17 scenario), backend 47875456571 FAIL 1/536 (535 PASS + 26 subtests), full 47875456115 FAIL. Test unrelated_turn_breaks_size_chain phát hiện loop cũ vẫn quét lịch sử sau khi gặp chủ đề không liên quan. Sửa nhánh nối giới tính/số đo trả về ngay khi gặp chủ đề khác; vẫn cho phép câu catalog/số đo ngay trước đó. Thêm 2 regression tests; không bỏ test fail, giữ nguyên lịch sử. CI mới cần xác nhận. Nhánh backend đóng băng và U3.5 không đổi.
+
 ## 2026-12-08 — Demo Stylist: hội thoại nhiều lượt và nhóm câu hỏi mẫu
 
 - Bản thanh toán 2a1f1b9: cả 4 CI PASS (backend 47869109328, frontend 47869109369, browser 47869109427, full 47869109169). Người dùng phát hiện rules mất ngữ cảnh 150kg → mua cho nam. Nhánh frontend bổ sung nối chuỗi ngắn liên tiếp gender/measurement với ý định size, không đổi backend frozen/evaluator; reset_context chỉ xóa profile Stylist; React gửi ID sản phẩm gợi ý gần nhất và 10 message history, 10 nút demo độc lập + bước tiếp theo; nguồn Gemini/cache/template/fallback hiển thị theo response. Không hardcode đáp án. 4 pytest mới, 1 E2E mới (17 dự kiến), chưa xác nhận CI. Không áp kết quả U3.5 cũ cho mã nguồn mới; nếu merge, đánh giá lại signature/cohort. Gemini key chạy local, chưa xác nhận provider/quota; không lưu key.

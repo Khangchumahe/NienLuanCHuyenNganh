@@ -370,7 +370,13 @@ def _effective_query(query, history):
             if _size_gender_followup(previous) or _size_measurement_followup(previous):
                 chain.append(previous)
                 continue
-            break
+            # An immediately preceding catalog request or measurements can
+            # still provide context. Never scan past an unrelated topic.
+            prior = query_constraints(previous)
+            if _detect_category_hint(previous) or any(prior[key] is not None for key in ("height", "weight")):
+                return ". ".join([*chain, previous])
+            return query
+        return query
     product_reference = PRODUCT_REFERENCE.search(fold(query))
     if not history or (_detect_category_hint(query) and not (gender_reply or product_reference)):
         return query
