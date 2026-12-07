@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.8 candidate: responsive và ổn định selector
+
+- UI.6.4 CI backend 47852648486 và Node/build 47852648444 PASS, Browser 47852648516 FAIL 11/12 ở locator số sao. Thêm aria-label rõ ràng cho select sao/danh mục/trạng thái, giữ assertion thực tế và quyền server; chưa xác nhận nguyên nhân chỉ do locator cho đến CI mới. UI.7 candidate Node/build 47853336331 PASS, E2E/backend còn chờ lúc ghi.
+- Bỏ body min-width 1024, shell co theo viewport, header wrap, catalog/detail grid responsive, login mobile 1 cột, ẩn FAB quản trị/mobile, search input shrink. Thêm E2E responsive 390px cho catalog/login/detail/stylist/dashboard; không coi smoke là kiểm thử mọi thiết bị/thẩm mỹ. Tổng 80 Node/16 E2E dự kiến; chờ CI. Không merge, không thay backend nghiên cứu/checkpoint.
+
 ## 2026-12-07 — UI.7.1–UI.7.5: tích hợp quản trị React
 
 - Gộp nhóm quản trị theo yêu cầu hoàn thành demo: Dashboard ADMIN GET summary, biểu đồ doanh thu theo server, trạng thái; sản phẩm ADMIN CRUD/visibility/archive, STAFF read; SKU ADMIN tạo, ADMIN/STAFF sửa stock; đơn quản trị phân trang/lọc/chi tiết/chuyển theo ALLOWED, không tự PAID; SQL/trigger/LLM usage và reindex ADMIN CSRF. Route guard role, nav thật, server read-back, không lưu PII quản trị, không tự thêm category CRUD hay sửa/xóa variant. Không đổi nghiệp vụ backend.

@@ -22,7 +22,7 @@ export default function Layout({ children, bare = false }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const showFab = !path.startsWith('/stylist');
+  const showFab = !path.startsWith('/stylist')&&!path.startsWith('/manage')&&!path.startsWith('/admin');
 
   // Màn hình đăng nhập: toàn khung, không header/footer
   if (bare) {
@@ -43,7 +43,7 @@ export default function Layout({ children, bare = false }) {
       {showFab && (
         <Link
           to="/stylist"
-          className="no-print fixed bottom-6 right-6 z-30 flex items-center gap-3 rounded-full bg-white/85 px-5 py-3 shadow-float backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white"
+          className="no-print fixed bottom-6 right-6 z-30 hidden md:flex items-center gap-3 rounded-full bg-white/85 px-5 py-3 shadow-float backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white"
         >
           <span className="relative flex size-2.5">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-stone-600 opacity-75" />

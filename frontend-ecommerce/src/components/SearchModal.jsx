@@ -59,7 +59,7 @@ export default function SearchModal({ open, onClose }) {
       <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-float" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-stone-100 px-5">
           <Search className="size-4 text-zinc-700" />
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Tìm sản phẩm, chất liệu, trang…" className="h-14 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-700/60" />
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Tìm sản phẩm, chất liệu, trang…" className="h-14 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-700/60" />
           <kbd className="rounded-sm bg-stone-100 px-1.5 py-0.5 text-[10px] text-zinc-700">ESC</kbd>
         </div>
         <ul className="max-h-[50vh] overflow-y-auto p-2">

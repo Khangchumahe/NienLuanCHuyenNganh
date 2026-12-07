@@ -35,7 +35,7 @@ export default function ReviewsPanel({productId}){
       <div className="mt-4 flex gap-3 items-center"><button className="btn-outline" disabled={busy||page<=1} onClick={()=>setPage(n=>n-1)}>Trang trước</button><span>{page}/{data.pages}</span><button className="btn-outline" disabled={busy||page>=data.pages} onClick={()=>setPage(n=>n+1)}>Trang sau</button></div>
       {data.can_review&&user?.role==='CUSTOMER'?<form className="mt-6 space-y-3" onSubmit={e=>{e.preventDefault();mutate(false);}}>
         <h3 className="font-semibold">{data.own_review?'Sửa đánh giá của bạn':'Viết đánh giá'}</h3>
-        <label className="block text-sm">Số sao<select className="field mt-1" value={rating} disabled={busy} onChange={e=>setRating(Number(e.target.value))}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+        <label className="block text-sm">Số sao<select aria-label="Số sao" className="field mt-1" value={rating} disabled={busy} onChange={e=>setRating(Number(e.target.value))}>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
         <label className="block text-sm">Nhận xét<textarea className="field mt-1" required maxLength={2000} value={comment} disabled={busy} onChange={e=>setComment(e.target.value)}/></label>
         <button className="btn-primary" disabled={busy||authBusy||!comment.trim()||!csrfToken}>Lưu đánh giá</button>
         {data.own_review&&<button type="button" className="btn-outline ml-3" disabled={busy||authBusy} onClick={()=>mutate(true)}>Xóa đánh giá</button>}

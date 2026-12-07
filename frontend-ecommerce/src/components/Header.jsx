@@ -26,7 +26,7 @@ export default function Header({ onSearch }) {
   useEffect(() => setMenu(false), [path]);
 
   const linkCls = (active) =>
-    `rounded-sm px-3 py-2 text-xs font-semibold uppercase tracking-wider transition ${active ? 'bg-stone-900 text-stone-50' : 'text-zinc-700 hover:bg-stone-200/70 hover:text-stone-900'}`;
+    `rounded-sm px-2 py-2 text-[11px] md:px-3 md:text-xs font-semibold uppercase tracking-wider transition ${active ? 'bg-stone-900 text-stone-50' : 'text-zinc-700 hover:bg-stone-200/70 hover:text-stone-900'}`;
 
   return (
     <header className="no-print sticky top-0 z-40 bg-stone-50/85 shadow-[0px_1px_8px_0px_rgba(0,0,0,0.04)] backdrop-blur-xl">
@@ -34,12 +34,12 @@ export default function Header({ onSearch }) {
         <p className="eyebrow text-center">AURA FASHION · Bản tích hợp thử nghiệm</p>
       </div>
 
-      <div className="shell flex h-20 items-center justify-between gap-6">
+      <div className="shell flex min-h-20 flex-wrap items-center justify-between gap-2 py-3 md:h-20 md:flex-nowrap md:gap-6 md:py-0">
         <Link to="/" className="display text-xl font-medium uppercase leading-6 tracking-wide" aria-label="AURA FASHION — trang chủ">
           AURA<br />FASHION
         </Link>
 
-        <nav className="flex items-center gap-2 xl:gap-5" aria-label="Điều hướng chính">
+        <nav className="order-last flex w-full flex-wrap items-center gap-1 md:order-none md:w-auto md:gap-2 xl:gap-5" aria-label="Điều hướng chính">
           {NAV.map((n) => (
             <Link key={n.to} to={n.to} className={linkCls(n.match(path))} aria-current={n.match(path) ? 'page' : undefined}>
               {n.label}
@@ -50,7 +50,7 @@ export default function Header({ onSearch }) {
           </Link>
         </nav>
 
-        <div className="flex items-center gap-2 xl:gap-4">
+        <div className="flex items-center gap-1 md:gap-2 xl:gap-4">
           <button
             type="button"
             onClick={onSearch}

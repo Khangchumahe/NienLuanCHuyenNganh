@@ -63,10 +63,10 @@ export default function LoginPage({ query }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 p-8">
-      <div className="grid w-full max-w-[1120px] grid-cols-[1fr_1.05fr] overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <div className="flex min-h-screen items-center justify-center bg-stone-50 p-3 md:p-8">
+      <div className="grid w-full max-w-[1120px] grid-cols-1 md:grid-cols-[1fr_1.05fr] overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* manifeste */}
-        <aside className="relative flex min-h-[760px] flex-col justify-between overflow-hidden bg-black p-12 text-stone-50">
+        <aside className="relative hidden md:flex min-h-[760px] flex-col justify-between overflow-hidden bg-black p-12 text-stone-50">
           <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]" aria-hidden="true">
             <defs><pattern id="lg" width="56" height="56" patternUnits="userSpaceOnUse"><path d="M56 0H0V56" fill="none" stroke="#fff" strokeWidth="0.6" /></pattern></defs>
             <rect width="100%" height="100%" fill="url(#lg)" />
@@ -102,7 +102,7 @@ export default function LoginPage({ query }) {
         </aside>
 
         {/* form */}
-        <section className="flex flex-col justify-center p-14">
+        <section className="flex flex-col justify-center p-5 md:p-14"><Link to="/" className="mb-4 text-xs underline md:hidden">Về cửa hàng</Link>
           <div className="mb-8 flex rounded-lg bg-stone-100 p-1" role="tablist">
             {[['signin', 'Đăng nhập'], ['register', 'Tạo tài khoản']].map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={mode === id} disabled={loading} onClick={() => switchMode(id)} className={`flex-1 rounded-md py-2.5 text-center text-xs font-semibold uppercase tracking-wider transition ${mode === id ? 'bg-white text-stone-900 shadow-soft' : 'text-zinc-700 hover:text-stone-900'}`}>

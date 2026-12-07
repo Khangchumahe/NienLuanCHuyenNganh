@@ -587,6 +587,27 @@ class Suite:
         self.goto(customer,"/manage/orders")
         self.expect(customer.get_by_role("heading",name="Không có quyền truy cập")).to_be_visible()
 
+    def responsive_smoke(self):
+        p=self.new_page()
+        p.set_viewport_size({"width":390,"height":844})
+        for path,selector in [
+            ("/catalog","Sản phẩm AURA"),
+            ("/login","Chào mừng đến AURA FASHION"),
+        ]:
+            self.goto(p,path)
+            self.expect(p.get_by_role("heading",name=selector,exact=True)).to_be_visible()
+            assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),path
+        self.goto(p,"/product/1")
+        self.expect(p.get_by_role("heading",name="Chọn biến thể")).to_be_visible()
+        assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"product"
+        self.goto(p,"/stylist")
+        self.expect(p.get_by_role("textbox",name="Tin nhắn")).to_be_visible()
+        assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"stylist"
+        self.management_user(p,"ADMIN")
+        self.goto(p,"/admin/dashboard")
+        self.expect(p.get_by_role("heading",name="Dashboard quản trị",exact=True)).to_be_visible()
+        assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"dashboard"
+
     def customer_reviews(self):
         p=self.new_page()
         product,_=self.product(p)
@@ -818,6 +839,7 @@ def main():
                                 ("admin_dashboard_system",suite.admin_dashboard_system),
                                 ("staff_order_management",suite.staff_order_management),
                                 ("admin_catalog_inventory",suite.admin_catalog_inventory),
+                                ("responsive_smoke",suite.responsive_smoke),
                             ]:
                                 suite.run(name,case)
                             results=suite.results
@@ -838,7 +860,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==15 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==16 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())
