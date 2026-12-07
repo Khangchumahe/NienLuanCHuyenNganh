@@ -19,6 +19,8 @@ except ImportError:
     genai = types = None
 
 from services.agentic_tools import (
+    CATALOG_CANDIDATE_LIMIT,
+    _search_catalog_candidates,
     db_check_variant_stock,
     db_lookup_order_for_customer,
     db_recommend_size,
@@ -32,7 +34,7 @@ from services.gemini_request import build_generate_config, gemini_error_details,
 from services.size_chart import recommend_shirt_size
 from services.chat_support import SENSITIVE_CARD, identity_answer, store_answer
 from services.rag_rules import (
-    ORDER_CODE, STOCK_QUESTION, detect_category_hint as _detect_category_hint,
+    ORDER_CODE, STOCK_QUESTION, catalog_subtype, detect_category_hint as _detect_category_hint,
     detect_gender as _detect_gender, fold, format_price, matching_variants, query_constraints,
     missing_context_question, recommendation_intro, requested_fabrics, selling_price, stock_summary, valid_measurements,
 )
@@ -801,6 +803,18 @@ class AgenticRAGEngine:
         price = query_constraints(query)
         if price['price_upper'] is not None:
             budget = price['price_upper']
+        # The latest explicit constraints are authoritative, not model guesses.
+        raw_gender = _detect_gender(query)
+        raw_category = _detect_category_hint(query)
+        raw_subtype = catalog_subtype(query)
+        if raw_gender:
+            gender = raw_gender
+        if raw_category and _detect_category_hint(product_type) != raw_category:
+            product_type = "áo sơ mi" if raw_category == "sơ mi" else raw_category
+        size = price["size"] or size
+        color = price["color"] or color
+        height = price["height"] if price["height"] is not None else height
+        weight = price["weight"] if price["weight"] is not None else weight
         params = {**profile, "gender": gender, "product_type": product_type,
                   "occasion": occasion, "style": style, "size": size, "color": color,
                   "height_cm": height, "weight_kg": weight, "max_price": budget}
@@ -862,30 +876,34 @@ class AgenticRAGEngine:
                         'retrieved_chunks':[], 'tool_calls_executed':[trace]}
 
         category = product_type
-        if gender in ("nam", "nữ") and gender.casefold() not in fold(category):
+        if raw_gender and _detect_gender(category) not in (None, raw_gender):
+            category = "áo sơ mi" if raw_category == "sơ mi" else (raw_category or "")
+        if gender in ("nam", "nữ") and fold(gender) not in fold(category):
             category = f"{category} {gender}".strip()
-        material = str(analysis.get("material") or profile.get("material") or "")
+        fabrics = requested_fabrics(query)
+        material = " ".join(fabrics) if fabrics else str(analysis.get("material") or profile.get("material") or "")
+        subtype = raw_subtype or catalog_subtype(product_type)
+        if subtype == "ao_khoac":
+            subtype = ""  # generic outerwear includes bomber, blazer and cardigan
+        exact_material = bool(re.search(r'\bnguyen chat\b|\b100\s*%', fold(query)))
+        params.update(material=material, product_type=product_type, gender=gender)
         keyword = " ".join(value for value in (occasion, style, material) if value)
         if not keyword:
             keyword = product_type or query
-        result = db_search_products(
-            category=category, keyword=keyword, max_price=budget, limit=8,
-            in_stock_only=True, size=size, color=color,
-            height_cm=height, weight_kg=weight, material=material,
+        filters = dict(
+            category=category, keyword=keyword, max_price=budget,
+            in_stock_only=True, size=size, color=color, material=material,
             occasion=occasion, min_price=price['price_lower'], exclusive_price=price['price_upper_exclusive'],
+            product_type=subtype, exact_material=exact_material,
         )
+        result = _search_catalog_candidates(height_cm=height, weight_kg=weight, **filters)
         rows = result.get("products", [])
         approximate_size = False
         if not rows and height is not None and weight is not None:
             # A catalog chart may place height and weight in adjacent sizes.
             # Retrieve otherwise eligible rows, then use the same chart and
             # inventory data to offer a clearly labelled closest size.
-            broad = db_search_products(
-                category=category, keyword=keyword, max_price=budget, limit=8,
-                in_stock_only=True, size=size, color=color,
-                material=material, occasion=occasion, min_price=price['price_lower'],
-                exclusive_price=price['price_upper_exclusive'],
-            )
+            broad = _search_catalog_candidates(**filters)
             from services.agentic_tools import db_stock_for_products
             from services.rag_rules import matching_sizes, nearest_size, normalize_size, size_guide_rows
             for candidate in broad.get("products", []):
@@ -924,8 +942,11 @@ class AgenticRAGEngine:
                     "size_note": "Size gần nhất theo bảng size; chiều cao và cân nặng nằm ở hai khoảng kề nhau."
                     if approximate_size else "",
                 }
+        candidate_count = len(rows)
         if rows:
-            # Apply all structured SQL constraints first, then rank eligible
+            # Apply structured SQL constraints before ranking a bounded pool.
+            # The public tool cap must not truncate the rerank input.
+            # Rank eligible
             # candidates with the same TF-IDF/cosine retriever used by RAG.
             rag = RAGEngine()
             query_text = " ".join(value for value in (
@@ -940,7 +961,7 @@ class AgenticRAGEngine:
                     if product_id in documents
                 ]
                 row["relevance"] = max(scores, default=0.0)
-            rows = sorted(rows, key=lambda row: row["relevance"], reverse=True)[:3]
+            rows = sorted(rows, key=lambda row: (-row["relevance"], row["id"]))[:3]
             result["products"] = rows
         genders = {
             "nam" if "nam" in fold(row.get("category", ""))
@@ -951,6 +972,8 @@ class AgenticRAGEngine:
             result = {**result, "status": "CLARIFY_GENDER", "products": [],
                       "clarification": SIZE_GENDER_QUESTION}
             rows = []
+        result = {**result, "count": len(rows), "found": bool(rows),
+                  "candidate_count": candidate_count, "candidate_limit": CATALOG_CANDIDATE_LIMIT}
         from services.rag_rules import selling_price
         cards = [{
             "id": row["id"], "product_ids": row.get("product_ids", [row["id"]]),

@@ -24,6 +24,7 @@ from services.rag_rules import (
 # ---------------------------------------------------------------- tiện ích
 PRODUCT_MATCH_THRESHOLD = 0.6
 PRODUCT_CLARIFY_THRESHOLD = 0.4
+CATALOG_CANDIDATE_LIMIT = 150
 
 OCCASION_GROUPS = {
     "công sở": ("cong so", "van phong", "di lam"),
@@ -384,6 +385,18 @@ def db_search_products(category: str = "", keyword: str = "", max_price: float =
         in_stock_only=in_stock_only, size=size, color=color,
         height_cm=height_cm, weight_kg=weight_kg, material=material,
         occasion=occasion, _result_cap=5, min_price=min_price, exclusive_price=exclusive_price,
+    )
+
+
+def _search_catalog_candidates(**filters):
+    """Internal bounded candidate pool for reranking, never a Gemini tool.
+
+    Keep public db_search_products output capped at five. Apply SQL and size
+    eligibility before the larger internal cutoff; the caller selects Top-3.
+    """
+    return _db_search_products_core(
+        **filters, limit=CATALOG_CANDIDATE_LIMIT, _result_cap=CATALOG_CANDIDATE_LIMIT,
+        _full_results=True,
     )
 
 

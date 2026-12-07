@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 — Vòng R1: ứng viên nội bộ và bộ lọc truy vấn Gemini
+
+- Tách pool SQL nội bộ tối đa 150 nhóm ứng viên khỏi tool public tối đa 5. Rerank TF-IDF/cosine trước khi chọn Top-3, có tie-break ID ổn định; ghi số ứng viên và số kết quả thật trong evidence. Không tăng số thẻ frontend.
+- Ưu tiên ràng buộc giới tính, loại đồ, subtype, màu, size, số đo, chất liệu và ngân sách nêu rõ ở câu mới nhất thay vì suy đoán sai của model. Dùng cùng bộ lọc cho fallback size gần nhất, không nới giới hạn giá/chất liệu.
+- Thêm hồi quy cho candidate pool và model phân tích sai. Chưa đo chất lượng sau R1; retrieval v4 hiện đánh giá raw SQL rules, không trực tiếp đo rerank Gemini. Cần benchmark riêng luồng production (R2). Không sửa nhãn hoặc số liệu cũ.
+- Giữ nguyên frontend, database schema, public tool signature và nhánh khác.
+
 ## 2026-12-07 — Vòng Q: làm rõ tham chiếu và ngữ cảnh trước retrieval
 
 - Thêm quy tắc dùng chung nhận diện tham chiếu thiếu mẫu (mẫu đó, lần trước, ảnh, so sánh tương đối), yêu cầu phối đồ thiếu món gốc và một số câu chọn size thiếu số đo.
@@ -7,6 +14,7 @@
 - Bỏ qua cache câu trả lời chung khi có product_id hoặc recent_product_ids để tránh dùng kết quả thuộc ngữ cảnh khác.
 - Mốc `0da0854`, kết quả người dùng trên Windows ngày 07/12: 443 passed, 1 failed, 26 subtests passed (93,80 giây). Test lỗi là review-transport fixture hỏi “Mẫu này...” nhưng thiếu product context, nên bị chốt hỏi lại đúng thiết kế và không đi qua mock Gemini. Sửa harness bằng cách cung cấp ID sản phẩm public trong seed DB cho fixture review mock-only; giữ nguyên assertion 2/2 review phải được capture, không vô hiệu hóa chốt clarification. Không sửa dữ liệu injection lịch sử. Cần xác nhận lại pytest/CI.
 - Retrieval v4 (182 mẫu, artifact local `retrieval_v4_20261207_105743_141432.json/.csv`): clarification 22/22 từ 5/22, hỏi thừa 0, action accuracy 171/171 (trừ 11 undecided). Coverage 149/182 (81,87%) từ 155/182; precision rộng 100%, nghiêm ngặt 79,19%; recall rộng 49,57%, nghiêm ngặt 48,23% không đổi. Search 130/140 và outfit 19/20 không đổi. Đây là tập phát triển dùng để rà lỗi, không phải held-out độc lập. RAGAS chưa đo lại.
+- Xác nhận mốc `2886f62`: Windows **444 passed, 26 subtests passed** (88,78 giây), test injection riêng **7 passed** (12,37 giây); GitHub Actions run 47746116456 PASS. Vòng Q kết thúc kiểm thử chức năng, chưa đánh giá held-out độc lập.
 - Không thay đổi frontend, API contract, golden set hoặc báo cáo lịch sử.
 
 ## 2026-12-07 — Vòng P: grounding SKU/phối đồ, evidence evaluator và CI
@@ -22,8 +30,8 @@
 | Vòng | Phạm vi | Trạng thái tại lần cập nhật |
 | --- | --- | --- |
 | P | SKU, outfit, evidence và evaluator | Kiểm thử chức năng PASS; generation chưa đo lại |
-| Q | Nhận diện câu cần hỏi lại | v4 22/22; sửa hồi quy fixture, chờ CI |
-| R | Retrieval/ranking, ràng buộc catalog | Kế tiếp |
+| Q | Nhận diện câu cần hỏi lại | v4 22/22; 444 test PASS, CI PASS |
+| R | Retrieval/ranking, ràng buộc catalog | R1 đã chỉnh code/test; R2 benchmark production kế tiếp |
 | S | Kiểm chứng câu trả lời Gemini | Kế hoạch |
 | T | Golden set và phương pháp chấm | Kế hoạch; không chỉnh nhãn để tăng điểm |
 | U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |
