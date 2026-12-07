@@ -235,6 +235,18 @@ def is_verified_template(row):
             and (row.get("answer_verification") or {}).get("status") == "replaced")
 
 
+def is_completed_clarification(row):
+    """An intentional backend question is not a provider failure to retry."""
+    return (row.get("generation_done") is True
+            and row.get("answer_source") == "rules_fallback"
+            and row.get("gemini_status") == "skipped_clarification"
+            and row.get("llm_attempted") is False
+            and row.get("llm_failed") is False
+            and row.get("judge_status") == "skipped_rules_fallback"
+            and not row.get("error") and not row.get("judge_scores")
+            and bool(str(row.get("response") or "").strip()))
+
+
 def summarize_answer_sources(records):
     generated=[row for row in records if row.get('generation_done')]
     llm=sum(row.get('answer_source')=='llm' for row in generated)
@@ -318,7 +330,8 @@ def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, j
            and row.get('generation_signature')==generation_signature
            and row.get('judge_signature')==judge_signature
            and (mode=='rules' or row.get('answer_source')=='llm'
-                or (judge_verified_templates and is_verified_template(row)))}
+                or (judge_verified_templates and is_verified_template(row))
+                or (mode=='auto' and not require_llm and is_completed_clarification(row)))}
     for row in prior.values():
         if mode=='rules':
             row.update(answer_provenance(mode, {}, False))
@@ -541,7 +554,9 @@ def main():
         'retrieved_contexts_definition':'Product, stock, size, outfit, order or policy tool rows/results and RAG chunks that were actually provided/used for the answer. No phone, address, email, or full customer name is included.',
         'judge':a.judge,'judge_model':judge_model,'generator_model':engine.model,'metrics':metrics,'random_seed':0,'rpm':a.rpm,'estimate':estimate,
         'average_tokens':{'input':avg_input,'output':avg_output},'stop_reason':stop_reason,
-        'answer_sources':sources,'selected_sample_count':len(samples),'require_llm':a.require_llm,
+        'answer_sources':sources,
+        'intentional_clarification_count':sum(is_completed_clarification(row) for row in records),
+        'selected_sample_count':len(samples),'require_llm':a.require_llm,
         'judge_verified_templates':a.judge_verified_templates,
         'stop_on_gemini_quota':a.stop_on_gemini_quota,
         'judge_timeout_seconds':judge_timeout,

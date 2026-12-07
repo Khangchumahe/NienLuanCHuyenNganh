@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Vòng U3.5: chuẩn bị cohort đầy đủ theo phiên
+
+- Xác nhận U3.4 tại `b801da9`: local 526 passed, 26 subtests passed (125,03s), 3 test riêng pass (4,54s), CI 47782137538 PASS. Report synthetic-backend-behavior-v1, source signature 99d1f062505a70f4c781a249a467c26c9e34b313763ba9eb5b08caf7d463bd9a, 16/16 checks: SQLite tool 4/4, agentic fulfillment mock intent 4/4, rules reply 7/7, clarification 1/1; 0 provider calls. Không phải live Gemini, HTTP auth hoặc accuracy toàn cohort. checks.found=true là pass kỳ vọng found, không phải found thực tế ở ca denied.
+- Sửa evaluator trước chạy dài: resume giữ clarification đã sinh và chủ động skip (skipped_clarification, không gọi/lỗi LLM, không score), không giữ fallback do lỗi provider như mẫu hoàn tất. Ghi intentional_clarification_count riêng trong metadata; không đổi điểm hoặc phân loại nguồn cũ. 2 test offline, chờ CI.
+- Chốt cohort 94 mẫu T2 SHA-256 d064fceaafec6dad0ab04a0e66f60c7bba04a5ec26392d116f874cbfa6974d9a, auto Gemini gemini-3.5-flash-lite + Ollama qwen2.5:7b/bge-m3, timeout 300s, RPM 10, cap chung 140 mỗi phiên, quota guard, judge verified templates. Dùng thư mục mới u3_full94, cùng --sample 94 và --resume khi tiếp tục. Không thay code/model/timeout/cohort giữa phiên; giữ toàn bộ JSON từng phiên vì provider_usage chỉ tính phiên đó. Dừng và review nếu lỗi lặp hoặc quota không còn; không resume vô hạn, không đổi key để vượt quota. Dry-run floor 564 giả định 2 generation + 4 metric/mẫu, nên --allow-partial bắt buộc với cap 140. Mẫu bị skip khác metric lỗi. Chưa chạy cohort; không coi là held-out/reviewed, order lookup generation vẫn anonymous. Không sửa production/frontend/nhãn/artifact cũ.
+
 ## 2026-12-07 — Vòng U3.4: bộ kiểm thử hành vi và ownership synthetic
 
 - Xác nhận U3.3 qua artifact SHA-256 fe4abb7eda593d3a51213f85af859ad5053fde559b2335de6a4edefad656edd5: store_policy-01 trả nguyên policy 7 ngày/tem mác, verified_policy_template, judge done, faithfulness 1, relevancy 0.553525553541856, recall 1, correctness 5/5 (N=1 mỗi metric). Followup-01 hỏi lại mẫu, skipped_clarification, llm_attempted=false, skipped_rules_fallback, 62,81ms, không metric. Hai ca regression đúng kỳ vọng; coverage eligible 4/4, selected 4/8; không tính skip thành 0, không coi đây là held-out.

@@ -141,3 +141,11 @@ Trong môi trường Python backend thường, đặt APP_ENV=evaluation và AUR
     python evaluation/run_behavior_eval.py --output evaluation/results/u3_behavior/behavior.json
 
 Runner tạo DB riêng trong TemporaryDirectory, seed sample catalog và khách/đơn giả lập, xóa key khỏi môi trường tiến trình. 16 kiểm tra theo cặp case/surface, 0 provider call; output riêng, không ghi đè. Owner, anonymous, non-owner và missing được kiểm tra ở tool, rules, agentic fulfillment (intent giả lập và customer_user_id server-side). Các ca policy/clarification/refusal là regression offline; không phải accuracy trên golden 94, không phải live Gemini hoặc HTTP auth/security đầy đủ. Không gộp điểm với RAGAS; CI/pytest và các test injection e2e hiện có vẫn cần riêng. Chạy bằng process mới, không gọi main từ production process.
+
+## 18. Cohort 94 theo phiên (U3.5)
+
+Sau khi test PASS, giữ nguyên source/config và cohort T2. Dùng thư mục mới:
+
+    python evaluation/run_generation_eval.py --golden-set evaluation/results/cohort_t2/golden_unique.jsonl --mode auto --judge ollama --sample 94 --judge-verified-templates --stop-on-gemini-quota --max-llm-calls 140 --allow-partial --rpm 10 --results-dir evaluation/results/u3_full94 --dry-run
+
+Bỏ --dry-run để chạy phiên đầu. Các phiên tiếp theo dùng đúng lệnh (không dry-run) thêm --resume. Không tăng --sample theo phiên, không đổi judge/generator/embedding/timeout/source/seed, không xóa checkpoint/cache; mỗi phiên có cap riêng (không phải quota Gemini). Giữ JSON mỗi phiên để cộng provider_usage, không cộng N/điểm từ các JSON tích lũy. --allow-partial chấp nhận dừng cap hoặc thiếu metric; dry-run dự báo thiếu là dự kiến. Resume giữ clarification đã chủ động skip; fallback do lỗi vẫn có thể sinh lại. Metric incomplete được thử tiếp; nếu lỗi lặp, dừng và phân tích thay vì chạy vô hạn hoặc chọn điểm cao. Báo coverage theo selected/eligible và intentional_clarification_count riêng. Không ghép kết quả pilot khác source. 94 là development cohort chưa người duyệt, không phải held-out; order lookup generation vẫn anonymous, synthetic ownership report riêng.
