@@ -1,5 +1,7 @@
 # Changelog
 
+- Browser E2E 47840818347: FAIL ở bước cài Chromium (--with-deps), ubuntu-latest đã chuyển Ubuntu 26.04 chưa được Playwright 1.58.0 hỗ trợ. Python package install PASS; runner chưa chạy, không đánh giá nghiệp vụ. Pin ubuntu-24.04, giữ nguyên assertions. Chờ workflow mới.
+
 - E2E runner: chờ localStorage xác nhận số lượng sau mỗi lần thêm giỏ, tránh đọc toast cũ khi chạy liên tiếp. Chưa xác nhận CI.
 
 ## 2026-12-07 — UI.5.2: bổ sung browser automation thay checklist thủ công
