@@ -604,8 +604,12 @@ class Suite:
         self.expect(p.get_by_role("textbox",name="Tin nhắn")).to_be_visible()
         assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"stylist"
         self.management_user(p,"ADMIN")
+        # API login changes cookies, but an already mounted React auth context
+        # must re-read the authoritative session before protected navigation.
+        p.reload()
         self.goto(p,"/admin/dashboard")
         self.expect(p.get_by_role("heading",name="Dashboard quản trị",exact=True)).to_be_visible()
+        self.expect(p.locator('[data-stat="products"]')).to_be_visible()
         assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"dashboard"
 
     def customer_reviews(self):
@@ -626,6 +630,7 @@ class Suite:
         self.expect(p.get_by_text("4/5 · 1 đánh giá",exact=True)).to_be_visible()
         p.reload()
         self.expect(p.get_by_label("Nhận xét",exact=True)).to_have_value("E2E review")
+        assert self.api(p,"/api/products/"+str(pid)+"/reviews")["own_review"]=={"rating":4,"comment":"E2E review"}
         p.get_by_label("Số sao",exact=True).select_option("5")
         p.get_by_label("Nhận xét",exact=True).fill("E2E updated")
         with p.expect_response(lambda r:r.url==self.base+path and r.request.method=="PUT") as response:

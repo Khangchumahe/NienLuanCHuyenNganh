@@ -44,3 +44,5 @@ UI.6.3: 11/11 E2E Windows PASS, 0 runner errors, 36.110s tổng scenario; CI bac
 ### Fixture chữ ký webhook
 
 Runner dùng cùng khóa mô phỏng công khai như tests/conftest.py (`pytest-zalopay-key1`, `pytest-zalopay-key2`, `pytest-momo-secret`) để test HMAC độc lập đúng contract. Lần tổng hợp đầu 5/6 do khóa test lệch; không thay đổi validation chữ ký. CI mới cần xác nhận. Không yêu cầu local lặp lại ở từng commit.
+
+UI.8: mốc docs/INTEGRATION_READINESS.md kích hoạt Full Regression trên frontend branch; không cần merge main. Chờ CI mới, giữ báo cáo cũ.

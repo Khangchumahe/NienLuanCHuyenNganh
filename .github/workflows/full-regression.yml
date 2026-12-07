@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/run_all_tests.py'
       - '.github/workflows/full-regression.yml'
+      - 'docs/INTEGRATION_READINESS.md'
 permissions:
   contents: read
 jobs:

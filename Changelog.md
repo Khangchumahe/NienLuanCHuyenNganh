@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.8: kiểm tra lại E2E và mốc tổng hợp
+
+- CI 1c8ef29: backend/Node PASS, E2E 13/15 (review số sao và category exact label timeout); CI 4f402fc backend 47853726900, frontend 47853726907 PASS, E2E 47853726892 14/16. Dashboard/reindex, staff order, admin catalog/inventory đều PASS. Review đã tạo thành công 4/5 nhưng locator nhận xét sau reload không tìm thấy; thêm aria-label tường minh, giữ assert own_review và sửa/xóa. Mobile catalog/login/detail/stylist đi qua; dashboard timeout sau login fixture qua API trong app đã mount anonymous; reload session trước điều hướng, kiểm tra số liệu và overflow. Chưa xác nhận PASS mới. Giữ nguyên lịch sử FAIL, không sửa backend.
+- Bật Full Regression Suite tại mốc docs/INTEGRATION_READINESS.md, không nhân đôi mỗi commit. Bổ sung rà soát sẵn sàng tích hợp và hướng dẫn demo/tiếp tục U3.5; không merge, không gọi Gemini/Ollama thật. UI.9 và V chính thức chờ nghiệm thu nghiên cứu và phê duyệt.
+
 ## 2026-12-07 — UI.8 candidate: responsive và ổn định selector
 
 - UI.6.4 CI backend 47852648486 và Node/build 47852648444 PASS, Browser 47852648516 FAIL 11/12 ở locator số sao. Thêm aria-label rõ ràng cho select sao/danh mục/trạng thái, giữ assertion thực tế và quyền server; chưa xác nhận nguyên nhân chỉ do locator cho đến CI mới. UI.7 candidate Node/build 47853336331 PASS, E2E/backend còn chờ lúc ghi.
