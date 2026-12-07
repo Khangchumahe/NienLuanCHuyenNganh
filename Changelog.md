@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.2: xác nhận import và bổ sung CI frontend
+
+- Đối chiếu remote `bda3829`: 73 file frontend + Changelog đã push thành công (74 files, 10570 insertions theo log local), so với backend `84af61e` chỉ thêm frontend, tài liệu và script import. CI backend run 47829575208 PASS. Main và chatgpt/development không đổi. Cảnh báo LF/CRLF và unreachable loose objects không làm thất bại push; không prune.
+- Thêm workflow Frontend CI chạy Node 24, npm ci, Node adapter tests và Vite build; chỉ phạm vi frontend, không gọi Gemini hoặc dùng DB. Chưa xác nhận kết quả workflow mới. Chưa kiểm thử browser tự động; UI.2 vẫn 5/8 PASS và 3 mục pending. Chưa nâng dependency, chưa triển khai auth/checkout, chưa merge.
+
 ## 2026-12-07 — Khởi tạo nhánh tích hợp frontend
 
 - Tạo `chatgpt/frontend` từ `84af61e`, tách khỏi backend thực nghiệm. Kiểm tra ZIP Catalog V2 73 files, hash SHA-256 `9bc627bd560343d7b40ae93852a3542646e48cf7df38db1bae05df24e8f3af34`; chuẩn bị script import chính xác và roadmap đầy đủ tại `docs/FRONTEND_INTEGRATION.md`. Chưa nhập source UI vào GitHub ở commit này; chờ chạy script local. Không sửa backend/evaluator, không merge main, không đổi dữ liệu/checkpoint U3.5. UI.2 còn 3 kiểm thử chưa xác nhận, thực hiện tuần tự trước UI.3.

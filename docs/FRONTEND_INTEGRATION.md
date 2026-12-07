@@ -5,7 +5,7 @@ Nhánh tách từ chatgpt/development tại 84af61e02b66fd5a9b590963cde773290a37
 ## Baseline
 
 - ZIP chính xác: AURA_UI_Catalog_API.zip, SHA-256 9bc627bd560343d7b40ae93852a3542646e48cf7df38db1bae05df24e8f3af34, 73 files gồm source, lockfile và assets. Không chứa .env, node_modules, database hoặc key theo kiểm tra đường dẫn và mẫu bí mật phổ biến.
-- Trạng thái hiện tại: tạo nhánh và tài liệu; chờ import ZIP bằng script trên máy người dùng. Không coi là đã push mã nguồn UI trước khi xác minh commit import.
+- Trạng thái cập nhật: import ZIP thành công tại bda38295220091a2c0c9e24521406d1c5903ab6b; remote xác nhận 73 file frontend. CI backend 47829575208 PASS. Không chạy lại script import trên thư mục đã có frontend.
 - API localhost xác nhận 150 sản phẩm, 6 danh mục, Oxford Đen SKU S/M/L/XL 13/20/27/34. UI 5/8 PASS, 3 mục chưa xác nhận.
 
 ## Nhập bản đã kiểm thử
@@ -32,3 +32,8 @@ Script kiểm tra hash, nhánh, remote, worktree sạch và số file. Chỉ imp
 6. UI.7: review responsive/accessibility, security dependency audit, kiểm thử tích hợp và CI. Merge vào chatgpt/development chỉ sau khi xác nhận, không merge main tự động.
 
 U3.5 được giữ nguyên và tiếp tục độc lập trên chatgpt/development. Bản vá giá vàng/thời tiết chỉ là tài liệu patch tùy chọn; không tự áp dụng trong import.
+
+## Kiểm thử UI.2 sau import
+
+- Frontend CI: Node 24, `npm ci`, `node --test tests/*.test.mjs`, `npm run build`. Workflow kiểm tra compile và adapter, không thay thế kiểm thử trình duyệt với Flask.
+- Local: giữ Flask rules + DB demo đã seed, chạy Vite từ `D:\NienLuan_frontend\frontend-ecommerce`. Xóa từ khóa tìm kiếm trước khi lọc từng danh mục (kỳ vọng 25 sản phẩm mỗi nhóm, tổng 150). Chọn Oxford Đen size S, nhấn Hỏi Stylist, kiểm tra product_id và câu hỏi SKU được điền, gửi và đối chiếu 13 chiếc. Mở cuộc tư vấn mới, hỏi tìm áo sơ mi nam dưới 500k, mở thẻ gợi ý, đối chiếu ID và tên ở trang chi tiết. Ghi rõ PASS/FAIL/chưa xác nhận; không suy ra PASS từ mã nguồn.
