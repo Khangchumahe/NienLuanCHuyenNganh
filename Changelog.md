@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07 — UI.4 hoàn tất
+
+- Người dùng xác nhận 18/18 PASS tại 3c40f03: đúng version, variant, gộp/tách SKU, tăng giảm, stock/20 cap, giá/tổng, xóa, reload, refresh API, không trừ kho khi thêm, không lưu PII/token, khóa checkout, hồi quy Catalog/Stylist/Auth, Node 27/27 và build. GitHub Frontend CI 47835501637 và backend CI 47835501488 PASS. Đóng UI.4, chuyển UI.5.1 checkout rồi UI.5.2 payment. Không sửa backend/evaluation/checkpoint, không merge.
+
 ## 2026-12-07 — UI.4: giỏ hàng theo biến thể SQLite
 
 - Thay StoreContext mock bằng giỏ trình duyệt chứa product_id/variant_id/quantity, bỏ dữ liệu giỏ mẫu v2/v3, không lưu giá, thông tin cá nhân hoặc auth. Giỏ không đồng bộ Flask, không reservation và không ghi DB. Chọn biến thể/số lượng từ LiveDetail, GET detail mới trước thêm; gộp cùng variant, giới hạn 30 dòng, 20/variant, không vượt kho. LiveCart lấy catalog đang bán mỗi lần vào/tải lại, hiển thị giá bán hiện tại và tồn kho; chặn tạm tính nếu thiếu/hết hàng, cho chỉnh số lượng/xóa. Dùng cách round ties-to-even tương ứng Python; backend vẫn quyết định giá/stock trong checkout. Không VAT/loyalty/promo giả; UI.5 checkout tạm khóa. Giữ link Flask thật.
