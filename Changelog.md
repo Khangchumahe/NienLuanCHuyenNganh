@@ -5,6 +5,8 @@
 - Một lỗi timeout/parser của metric không còn chặn các metric tiếp theo trong cùng mẫu; lưu metric_errors theo loại lỗi, không lưu thông báo nhạy cảm. Giữ điểm hợp lệ đã có khi resume; hard cap/429 vẫn dừng theo giao thức cũ. Metric thiếu không tính thành 0.
 - EVAL_JUDGE_TIMEOUT_SECONDS (mặc định 120, khoảng 1–1800) áp dụng cho RAGAS RunConfig và LlamaIndex Ollama timeout; ghi vào metadata/chữ ký judge, ghi tên embedding model. Không coi timeout này là giới hạn cứng toàn lượt chạy.
 - Thêm 9 ca test offline. Hướng dẫn smoke 4 mẫu trên cohort 94 và judge Ollama, sau đó mới mở rộng. Chưa chạy model thật; không có điểm RAGAS mới. Frontend/nhãn gốc không đổi.
+- Xác nhận mốc `c7ec23b`: Windows **502 passed, 26 subtests passed** (143,63 giây); U1 **9 passed** (3,44 giây); GitHub Actions 47757312589 PASS. Selfcheck .venv-eval PASS, RAGAS 0.2.15 và LlamaIndex Core 0.12.52 đúng pin, không thiếu API. Cảnh báo Pydantic UnsupportedFieldAttributeWarning không làm selfcheck thất bại.
+- Blocker U1 smoke thật: PowerShell không nhận lệnh `ollama`, vị trí mặc định `%LOCALAPPDATA%\Programs\Ollama\ollama.exe` không tồn tại. Cần xác nhận/cài Ollama Windows runtime, model judge và embedding riêng, kiểm tra API local trước khi chấm. Chưa đo điểm mới; không đổi dependency Python chỉ vì cảnh báo trên.
 
 ## 2026-12-07 — Vòng T2: cohort generation không trùng và mẫu số đánh giá
 
