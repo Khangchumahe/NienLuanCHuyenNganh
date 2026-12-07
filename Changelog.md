@@ -1,10 +1,18 @@
 # Changelog
 
+## 2026-12-07 — Vòng R2: benchmark retrieval production offline
+
+- Thêm `evaluation/run_production_retrieval_eval.py`: đối chiếu SQL rules lịch sử, local chat thực, structured chat với analysis/generation stub; so sánh paired ablation cap 5 với pool đầy đủ trên cùng câu và cùng filter. Không gọi provider, không đưa nhãn vào luồng chatbot, giữ nguyên Top-3. SQL baseline outfit vẫn được cung cấp base từ nhãn theo giao thức v4 cũ; ghi rõ không so như điều kiện đầu vào giống nhau.
+- Kiểm tra nhãn frozen bằng SQL độc lập; tách search/outfit/decision, coverage/action, precision/recall/MRR/nDCG@3 trên tập reference không rỗng (kể cả miss), khoảng tin cậy bootstrap paired. Ghi hash dataset, seed, source, commit, nguồn phân tích và thời gian local; xuất JSON/CSV riêng.
+- Đây là ablation offline của bước retrieval, không phải điểm Gemini thật/RAGAS, không phải so sánh replay chính xác mã cũ hay held-out độc lập. Chưa đo full 182 mẫu sau R2; thêm 4 test cho harness.
+- Frontend, ground truth và dữ liệu lịch sử giữ nguyên.
+
 ## 2026-12-07 — Vòng R1: ứng viên nội bộ và bộ lọc truy vấn Gemini
 
 - Tách pool SQL nội bộ tối đa 150 nhóm ứng viên khỏi tool public tối đa 5. Rerank TF-IDF/cosine trước khi chọn Top-3, có tie-break ID ổn định; ghi số ứng viên và số kết quả thật trong evidence. Không tăng số thẻ frontend.
 - Ưu tiên ràng buộc giới tính, loại đồ, subtype, màu, size, số đo, chất liệu và ngân sách nêu rõ ở câu mới nhất thay vì suy đoán sai của model. Dùng cùng bộ lọc cho fallback size gần nhất, không nới giới hạn giá/chất liệu.
 - Đồng bộ ưu tiên ràng buộc explicit vào cả hồ sơ hội thoại để lượt sau và prompt generation không mang giá trị mâu thuẫn. Thêm hồi quy cho candidate pool và model phân tích sai. Chưa đo chất lượng sau R1; retrieval v4 hiện đánh giá raw SQL rules, không trực tiếp đo rerank Gemini. Cần benchmark riêng luồng production (R2). Không sửa nhãn hoặc số liệu cũ.
+- Xác nhận mốc `478f19e` trên Windows: **448 passed, 26 subtests passed** (89,26 giây); regression R1 **4 passed** (1,82 giây); GitHub Actions run 47746817849 PASS.
 - Giữ nguyên frontend, database schema, public tool signature và nhánh khác.
 
 ## 2026-12-07 — Vòng Q: làm rõ tham chiếu và ngữ cảnh trước retrieval
@@ -31,7 +39,7 @@
 | --- | --- | --- |
 | P | SKU, outfit, evidence và evaluator | Kiểm thử chức năng PASS; generation chưa đo lại |
 | Q | Nhận diện câu cần hỏi lại | v4 22/22; 444 test PASS, CI PASS |
-| R | Retrieval/ranking, ràng buộc catalog | R1 đã chỉnh code/test; R2 benchmark production kế tiếp |
+| R | Retrieval/ranking, ràng buộc catalog | R1 PASS; R2 harness đã thêm, chờ benchmark |
 | S | Kiểm chứng câu trả lời Gemini | Kế hoạch |
 | T | Golden set và phương pháp chấm | Kế hoạch; không chỉnh nhãn để tăng điểm |
 | U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |

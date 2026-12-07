@@ -73,3 +73,12 @@ Không cộng mẫu trùng. Gộp theo id, kiểm tra golden_set_sha256, seed_ca
 ## 6. Tái lập sau sửa lỗi evidence-v2
 
 Evaluator ưu tiên dữ liệu SQLite đầy đủ trong answer_context/trace tool thay vì snippet giao diện. Với prompt lexical cũ chỉ lấy phần tài liệu, không lấy câu hỏi hay chỉ dẫn. Cache phân biệt reference_answer, provider, model, embedding và phiên bản adapter; checkpoint phân biệt thêm hash source và seed. Không resume checkpoint cũ thiếu chữ ký mới. Các báo cáo lịch sử giữ nguyên, không so sánh điểm trực tiếp với evidence-v2 như thể cùng giao thức. Dùng --results-dir mới cho lần chạy trước/sau. Đối với Ollama nên chỉ định riêng EVAL_EMBEDDING_MODEL phù hợp và ghi phiên bản/model digest khi báo cáo. Các nhãn tìm kiếm mở có thể có nhiều đáp án đúng; reference đơn lẻ không phải toàn bộ tập đáp án.
+
+## 7. Benchmark retrieval production offline (R2)
+
+Sau khi đặt APP_ENV=evaluation và AURA_DB_PATH tới marker DB tạm, chạy:
+
+    python evaluation/run_production_retrieval_eval.py --sample 8
+    python evaluation/run_production_retrieval_eval.py
+
+Bốn mode: sql_rules (giao thức v4, outfit được cung cấp base từ nhãn), local_chat (luồng rules thật), structured_cap5 và structured_full (cùng luồng chat production với analysis stub cố định, generation stub, khác cutoff ứng viên). Hai mode structured dùng câu gốc, không đọc nhãn; đo tác động riêng của cap, không replay chính xác source trước R1. Không gọi Gemini/Ollama, không chấm văn bản sinh ra. Nếu pipeline structured fallback lỗi, runner dừng thay vì trộn điểm local. Giữ Top-3 ở mọi mode; precision@3 mẫu số 3, recall/ranking chỉ dùng reference không rỗng và tính cả miss. Precision/recall conditional-on-answer báo riêng. So sánh paired full - cap5 với CI bootstrap. JSON/CSV chứa từng mẫu và mode, hash source/seed/golden set, Git HEAD và latency local. Tập v4 là development, không phải held-out độc lập; CI nhỏ chỉ kiểm tra harness. Không dùng điểm này thay RAGAS.
