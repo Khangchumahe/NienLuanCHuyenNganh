@@ -22,3 +22,5 @@ Không có contract cho sàn diễn, loyalty/điểm thưởng, NFC, salon, OAut
 Thứ tự: xác minh đúng phiên bản UI.3 và kiểm thử lại; UI.4 giỏ variant, UI.5 checkout/payment, UI.6 profile/orders/favorites/reviews, UI.7a admin/staff, UI.7b hồi quy/bảo mật/CI. Không skip, không thêm nghiệp vụ không có backend nếu chưa thống nhất.
 
 UI.4: giỏ React theo variant ID đã viết, client-only shopping list; checkout/payment vẫn chưa nối, đang chờ kiểm thử local. Không có cart API riêng nên không tự tạo API. Flask vẫn là nguồn giá/tồn kho và transaction.
+
+UI.5.1: đã viết tạo đơn CUSTOMER và đọc lại đơn theo owner, chưa tích hợp payment/cancel React. Không có checkout idempotency server; marker chỉ chống gửi lại nhầm trên trình duyệt. Không gọi cổng thanh toán thật. Chờ kiểm thử.

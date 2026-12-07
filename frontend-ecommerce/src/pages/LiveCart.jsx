@@ -6,9 +6,11 @@ import { formatVnd } from '../lib/catalogApi';
 import { quoteCart, maxQuantity } from '../lib/cart';
 import { CatalogImage } from './LiveCatalog';
 import { NativeLink } from './NativeFeature';
+import { useAuth } from '../context/AuthContext';
 
 export default function CartPage() {
   const {cart,cartCount,setQty,removeFromCart,clearCart}=useStore();
+  const {user,status}=useAuth();
   const resource=useCatalog(cart.length ? '/api/products' : null);
   const [error,setError]=useState('');
   const quote=resource.data ? quoteCart(cart,resource.data) : null;
@@ -50,9 +52,9 @@ export default function CartPage() {
         <aside className="card h-fit p-6">
           <h2 className="display text-2xl">Tạm tính</h2>
           <p className="mt-4 text-2xl font-semibold">{formatVnd(quote?.total)}</p>
-          <p className="mt-3 text-xs leading-5 text-stone-600">Tổng giá bán hiện tại × số lượng. Backend sẽ tính lại và xác nhận tồn kho trong transaction khi checkout được tích hợp.</p>
+          <p className="mt-3 text-xs leading-5 text-stone-600">Tổng giá bán hiện tại × số lượng. Backend sẽ tính lại và xác nhận tồn kho trong transaction khi tạo đơn.</p>
           {quote&&!quote.valid&&<p className="mt-3 text-sm text-red-800">Cần xử lý dòng hàng không hợp lệ trước khi đặt hàng.</p>}
-          <button type="button" disabled className="btn-primary mt-5 w-full">Đặt hàng — chờ UI.5</button>
+          {quote?.valid&&cart.length&&status!=='loading'&&status!=='error'&&(!user||user.role==='CUSTOMER')?<Link to="/checkout" className="btn-primary mt-5 w-full">{user?'Tiến hành tạo đơn':'Đăng nhập để đặt hàng'}</Link>:<button type="button" disabled className="btn-primary mt-5 w-full">Chưa thể đặt hàng</button>}
           <p className="mt-3 text-xs">Muốn sử dụng luồng đặt hàng có sẵn: <NativeLink path="/">mở Flask</NativeLink>. Giỏ React không được chuyển sang Flask.</p>
         </aside>
       </div>

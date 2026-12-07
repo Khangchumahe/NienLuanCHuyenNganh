@@ -47,5 +47,5 @@ export async function logoutSession(csrfToken, options = {}) {
   catch (error) { if (!(error instanceof AuthError && error.status === 401)) throw error; }
 }
 export function safeNext(value) {
-  return ['/account','/profile','/cart','/wishlist','/stylist','/catalog','/'].includes(value) ? value : '/account';
+  return (['/account','/profile','/cart','/checkout','/wishlist','/stylist','/catalog','/'].includes(value)||(typeof value==='string'&&/^\/order\/[1-9]\d*$/.test(value))) ? value : '/account';
 }

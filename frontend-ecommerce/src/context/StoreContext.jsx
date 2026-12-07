@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { CART_KEY, sanitizeCart, addCartItem, setCartQuantity } from '../lib/cart';
+import { consumePurchasedCart } from '../lib/checkoutApi';
 
 const StoreContext = createContext(null);
 function load() {
@@ -27,7 +28,12 @@ export function StoreProvider({children}) {
   const setQty=(product,variantId,quantity)=>commit(setCartQuantity(current.current,product,variantId,quantity));
   const removeFromCart=variantId=>commit(current.current.filter(l=>l.variant_id!==variantId));
   const clearCart=()=>commit([]);
-  return <StoreContext.Provider value={{cart,cartCount:cart.reduce((sum,l)=>sum+l.quantity,0),addToCart,setQty,removeFromCart,clearCart,toast,toasts}}>{children}</StoreContext.Provider>;
+  const consumeCheckout=snapshot=>{
+    const next=consumePurchasedCart(current.current,snapshot);
+    commit(next);
+    try{window.localStorage.setItem(CART_KEY,JSON.stringify(next));return true;}catch{return false;}
+  };
+  return <StoreContext.Provider value={{cart,cartCount:cart.reduce((sum,l)=>sum+l.quantity,0),addToCart,setQty,removeFromCart,clearCart,consumeCheckout,toast,toasts}}>{children}</StoreContext.Provider>;
 }
 export function useStore() {
   const value=useContext(StoreContext);

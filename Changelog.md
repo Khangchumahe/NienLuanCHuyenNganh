@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.5.1: tạo đơn thử nghiệm và đối chiếu đơn
+
+- React /checkout dùng POST /api/customer/checkout với session CUSTOMER, CSRF, customer name/phone/address theo validate_checkout, variant_id/quantity, VIRTUAL_SANDBOX. Kiểm tra lại catalog và giá từng dòng trước POST, xác nhận thao tác trừ kho; không gửi giá hoặc role/user ID. Nhận receipt PENDING_PAYMENT từ server và đọc lại /api/customer/orders/:id có ownership. Không nhập thẻ hay thanh toán thật; React thanh toán/hủy đơn chờ UI.5.2, Flask portal có sẵn hủy đơn.
+- Chặn click trùng bằng lock trong trang và marker localStorage chỉ chứa pending; không tự retry khi mất mạng/5xx/phản hồi không xác định. Người dùng phải đối chiếu đơn ở Flask rồi mới mở khóa. Marker không phải idempotency server, không bảo đảm chống race đa tab/thiết bị. Chỉ trừ giỏ sau receipt xác nhận, giữ các dòng mới; lưu giỏ trước giải phóng marker. Không lưu PII, CSRF, mã giao dịch/checksum vào storage. Mã giao dịch hiển thị trong receipt bộ nhớ; API đọc lại đơn chưa trả mã giao dịch, cần xử lý khả năng resume payment ở UI.5.2. Giá có thể thay đổi giữa preflight và transaction, hiển thị số tiền backend xác nhận. Thêm 11 Node tests (dự kiến tổng 38), chưa xác nhận CI/local. Không sửa backend/evaluation/DB, không merge.
+
 ## 2026-12-07 — UI.4 hoàn tất
 
 - Người dùng xác nhận 18/18 PASS tại 3c40f03: đúng version, variant, gộp/tách SKU, tăng giảm, stock/20 cap, giá/tổng, xóa, reload, refresh API, không trừ kho khi thêm, không lưu PII/token, khóa checkout, hồi quy Catalog/Stylist/Auth, Node 27/27 và build. GitHub Frontend CI 47835501637 và backend CI 47835501488 PASS. Đóng UI.4, chuyển UI.5.1 checkout rồi UI.5.2 payment. Không sửa backend/evaluation/checkpoint, không merge.

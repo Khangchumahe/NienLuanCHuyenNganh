@@ -4,6 +4,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import SessionAccount from './pages/SessionAccount';
 import NativeFeature from './pages/NativeFeature';
 import CartPage from './pages/LiveCart';
+import CheckoutPage from './pages/CheckoutPage';
+import CheckoutOrder from './pages/CheckoutOrder';
 import Layout from './components/Layout';
 
 import { LiveHome, LiveCatalog, LiveDetail } from './pages/LiveCatalog';
@@ -22,13 +24,14 @@ const ROUTES = [
   { path: '/catalog', component: LiveCatalog },
   { path: '/product/:id', component: LiveDetail },
   { path: '/cart', component: CartPage },
+  { path: '/checkout', component: CheckoutPage, auth: true },
   { path: '/wishlist', component: () => <NativeFeature title="Sản phẩm yêu thích" path="/customer" />, auth: true },
   { path: '/stylist', component: ChatbotWidget },
   { path: '/login', component: LoginPage, bare: true },
   { path: '/account', component: SessionAccount, auth: true },
   { path: '/profile', component: () => <SessionAccount profile />, auth: true },
   { path: '/order', component: () => <NativeFeature title="Đơn hàng" path="/customer" />, auth: true },
-  { path: '/order/:id', component: () => <NativeFeature title="Đơn hàng" path="/customer" />, auth: true },
+  { path: '/order/:id', component: CheckoutOrder, auth: true },
 ];
 
 function Routes() {
@@ -56,7 +59,7 @@ export default function App() {
     <AuthProvider><StoreProvider>
       <RouterProvider>
         <div className="bg-amber-50 px-4 py-2 text-center text-xs text-amber-900" role="note">
-          AURA · UI.4 — Catalog, Stylist, xác thực Flask và giỏ hàng theo biến thể thật. Chưa tích hợp checkout React. Chỉ dùng dữ liệu thử nghiệm.
+          AURA · UI.5.1 — Tạo đơn thử nghiệm qua Flask, chưa thanh toán React. Chỉ dùng dữ liệu thử nghiệm.
         </div>
         <Routes />
       </RouterProvider>
