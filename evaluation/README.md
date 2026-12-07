@@ -133,3 +133,11 @@ Bỏ --dry-run khi chủ động chạy. Khi cần tiếp tục, giữ nguyên s
 ## 16. Regression từ pilot 9 nhóm (U3.2)
 
 Pilot cho thấy faithfulness=1 vẫn có thể trả sai intent (store_policy-01), và followup-01 có thể suy diễn mẫu/size. Hai ca được bổ sung regression offline, không sửa nhãn/điểm. Route chính sách đổi trả tường minh dùng policy config, verifier render fact; câu hỏi nối tiếp chưa xác định mẫu phải hỏi lại. Clarification local vẫn không nằm trong cohort LLM/verified template, báo số chưa chấm và rà behavior riêng. Order lookup cần fixture ownership; từ chối đúng không nhất thiết có RAGAS cao. Chạy pytest trước, không dùng checkpoint U3.1 với source mới. Chưa chạy full cohort.
+
+## 17. Kiểm thử hành vi/ownership synthetic (U3.4)
+
+Trong môi trường Python backend thường, đặt APP_ENV=evaluation và AURA_DB_PATH tới marker tạm, chạy:
+
+    python evaluation/run_behavior_eval.py --output evaluation/results/u3_behavior/behavior.json
+
+Runner tạo DB riêng trong TemporaryDirectory, seed sample catalog và khách/đơn giả lập, xóa key khỏi môi trường tiến trình. 16 kiểm tra theo cặp case/surface, 0 provider call; output riêng, không ghi đè. Owner, anonymous, non-owner và missing được kiểm tra ở tool, rules, agentic fulfillment (intent giả lập và customer_user_id server-side). Các ca policy/clarification/refusal là regression offline; không phải accuracy trên golden 94, không phải live Gemini hoặc HTTP auth/security đầy đủ. Không gộp điểm với RAGAS; CI/pytest và các test injection e2e hiện có vẫn cần riêng. Chạy bằng process mới, không gọi main từ production process.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — Vòng U3.4: bộ kiểm thử hành vi và ownership synthetic
+
+- Xác nhận U3.3 qua artifact SHA-256 fe4abb7eda593d3a51213f85af859ad5053fde559b2335de6a4edefad656edd5: store_policy-01 trả nguyên policy 7 ngày/tem mác, verified_policy_template, judge done, faithfulness 1, relevancy 0.553525553541856, recall 1, correctness 5/5 (N=1 mỗi metric). Followup-01 hỏi lại mẫu, skipped_clarification, llm_attempted=false, skipped_rules_fallback, 62,81ms, không metric. Hai ca regression đúng kỳ vọng; coverage eligible 4/4, selected 4/8; không tính skip thành 0, không coi đây là held-out.
+- Thêm run_behavior_eval.py, 16 ca/lớp kiểm tra: owner/non-owner/anonymous/missing tại SQLite tool, rules reply và agentic fulfillment với intent giả lập, plus clarification, policy, out-of-scope, injection rules. Tạo 2 khách/1 đơn synthetic trên DB tạm qua hàm nghiệp vụ; kiểm tra nội dung đơn, từ chối chung và canary PII/giao dịch. Model ID giả lập không được thay thế customer_user_id do caller truyền. Không gọi Gemini/Ollama, không lưu payload riêng tư; báo checks và mẫu số từng lớp. Không tuyên bố kiểm thử HTTP session hoặc Gemini thật; không thay generation runner, không đo behavior toàn cohort. 3 pytest regression, chờ CI. Frontend, backend production, golden set và artifact cũ giữ nguyên.
+
 ## 2026-12-07 — Vòng U3.3: retest 2 ca sau sửa, chờ đối chiếu câu trả lời
 
 - Retest local tại `a1beacd` (code `cf872862`): subset nguyên 2 dòng store_policy-01/followup-01, SHA-256 69d9a1c236a0e466dc8cb9618987ab649e100abfa78d741eef8171c9d46104f1, seed hash 4fbe0ebd2a30e3b09500a9509cfbee5341709af59656baf5714954531edaf74a; Gemini gemini-3.5-flash-lite, Ollama qwen2.5:7b/bge-m3, timeout 300s, cap 24, RPM 10, quota guard bật. Generation signature 33aa14ac59dec0fb1df739e466837e6cb602ea714f1030072c1700f0ca9b437e, judge signature 3228531def75f1bd823027be89de9d1ccf4625d1dbadae4df001c59a1676c9c6.
