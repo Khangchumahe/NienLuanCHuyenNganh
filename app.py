@@ -610,6 +610,11 @@ def api_ai_chat():
     if type(product_id) is not int or not 0 < product_id < 2**63:
         product_id = None
     customer_user_id = user['id'] if user and user['role'] == 'CUSTOMER' else None
+    # An explicit new conversation clears only stylist preferences, not auth.
+    if data.get('reset_context') is True:
+        session.pop('aura_stylist_profile', None)
+        history = []
+        recent_ids = []
     profile = session.get('aura_stylist_profile', {})
     if not isinstance(profile, dict):
         profile = {}

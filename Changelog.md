@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 — Demo Stylist: hội thoại nhiều lượt và nhóm câu hỏi mẫu
+
+- Bản thanh toán 2a1f1b9: cả 4 CI PASS (backend 47869109328, frontend 47869109369, browser 47869109427, full 47869109169). Người dùng phát hiện rules mất ngữ cảnh 150kg → mua cho nam. Nhánh frontend bổ sung nối chuỗi ngắn liên tiếp gender/measurement với ý định size, không đổi backend frozen/evaluator; reset_context chỉ xóa profile Stylist; React gửi ID sản phẩm gợi ý gần nhất và 10 message history, 10 nút demo độc lập + bước tiếp theo; nguồn Gemini/cache/template/fallback hiển thị theo response. Không hardcode đáp án. 4 pytest mới, 1 E2E mới (17 dự kiến), chưa xác nhận CI. Không áp kết quả U3.5 cũ cho mã nguồn mới; nếu merge, đánh giá lại signature/cohort. Gemini key chạy local, chưa xác nhận provider/quota; không lưu key.
+
 ## 2026-12-07 — Thanh toán React: nhập thẻ/ví mẫu trực tiếp
 
 - Người dùng báo ảnh thiếu pending transaction và yêu cầu nhập thẻ giống Flask, MoMo/ZaloPay sandbox ngay React. Backend hiện là simulator nội bộ không gọi gateway; không giả định có merchant credentials hay sandbox network thật. Phân biệt API cũ thiếu payment với payment null/mismatch, hướng dẫn chạy Flask cùng worktree frontend; chưa xác minh DB/process local người dùng, không tự sửa dữ liệu.

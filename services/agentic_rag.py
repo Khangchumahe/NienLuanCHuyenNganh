@@ -348,9 +348,29 @@ def _history_queries(history):
     ][-4:]
 
 
+def _size_gender_followup(text):
+    return bool(re.fullmatch(r"(?:(?:mua|chon|tim) cho |cho )?(?:nam|nu|ao nam|ao nu)(?: a| nhe)?", fold(text).strip(" .!?")))
+
+
+def _size_measurement_followup(text):
+    # Accept short measurement-only replies, not a new product request.
+    return bool(re.fullmatch(r"(?:(?:toi|minh|em) )?(?:cao|nang) [\d.,]+(?:\s*(?:cm|kg|m\d{0,2}))?(?: a| nhe)?", fold(text).strip(" .!?")))
+
+
 def _effective_query(query, history):
     """Carry the last product request into short follow-up questions."""
-    gender_reply = fold(query).strip(" .!?") in ("nam", "nu", "ao nam", "ao nu")
+    gender_reply = _size_gender_followup(query)
+    # Bounded, consecutive size clarification chain: keep prior measurements
+    # and gender, but stop at an unrelated user turn. No persistent inference.
+    if history and (gender_reply or _size_measurement_followup(query)):
+        chain = [query]
+        for previous in reversed(history[-3:]):
+            if SIZE_QUESTION.search(fold(previous)):
+                return ". ".join([*chain, previous])
+            if _size_gender_followup(previous) or _size_measurement_followup(previous):
+                chain.append(previous)
+                continue
+            break
     product_reference = PRODUCT_REFERENCE.search(fold(query))
     if not history or (_detect_category_hint(query) and not (gender_reply or product_reference)):
         return query

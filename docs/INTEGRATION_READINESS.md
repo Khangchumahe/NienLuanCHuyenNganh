@@ -55,3 +55,5 @@ Giữ model Gemini gemini-3.5-flash-lite, Ollama qwen2.5:7b, bge-m3, timeout 300
 
 
 Thanh toán: nếu API GET /api/customer/orders/:id thiếu payment, kiểm tra Flask chạy đúng worktree frontend và restart. Không dùng DB eval; không tạo mã giao dịch giả. Form React nhập mẫu trực tiếp, không chuyển Flask; MoMo/ZaloPay mô phỏng nội bộ không gọi sandbox gateway. CI mới cần xác nhận.
+
+Demo Stylist: 10 tình huống mới, chuỗi size 150kg → nam → 190cm, reset_context, recent IDs; test rules không phải kết quả Gemini. Bật GEMINI_API_KEY và CHATBOT_MODE=auto ở PowerShell chạy Flask, kiểm tra evaluation/diagnose_gemini.py --max-calls 1 --stop-on-error. Chưa xác nhận CI mới, backend frozen không đổi.

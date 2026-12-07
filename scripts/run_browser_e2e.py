@@ -658,6 +658,42 @@ class Suite:
         self.expect(p.locator('[data-stat="products"]')).to_be_visible()
         assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"dashboard"
 
+    def stylist_demo_context(self):
+        p=self.new_page()
+        self.goto(p,"/stylist")
+        with p.expect_response(lambda r:r.url.endswith("/api/ai/chat") and r.request.method=="POST") as pending:
+            p.get_by_role("button",name="Ngữ cảnh nhiều lượt",exact=True).click()
+        response=pending.value
+        assert response.ok
+        assert response.request.post_data_json["reset_context"] is True
+        answer=response.json()["data"]["answer"]
+        assert "nam hay nữ" in answer
+        self.expect(p.get_by_text(answer,exact=True)).to_be_visible()
+        with p.expect_response(lambda r:r.url.endswith("/api/ai/chat") and r.request.method=="POST") as pending:
+            p.get_by_role("button",name="Bước 2: Mua cho nam",exact=True).click()
+        response=pending.value
+        assert response.ok
+        sent=response.request.post_data_json
+        assert sent["reset_context"] is False and len(sent["conversation_history"])==2
+        data=response.json()["data"]
+        assert data["rag_trace"]["intent"]=="SIZE_ADVICE" and "chiều cao" in data["answer"]
+        self.expect(p.get_by_text(data["answer"],exact=True)).to_be_visible()
+        with p.expect_response(lambda r:r.url.endswith("/api/ai/chat") and r.request.method=="POST") as pending:
+            p.get_by_role("button",name="Bước 3: Cao 190 cm",exact=True).click()
+        response=pending.value
+        assert response.ok and len(response.request.post_data_json["conversation_history"])==4
+        data=response.json()["data"]
+        assert data["rag_trace"]["intent"]=="SIZE_ADVICE" and "6XL" in data["answer"]
+        assert not data["recommended_products"]
+        self.expect(p.get_by_text(data["answer"],exact=True)).to_be_visible()
+        with p.expect_response(lambda r:r.url.endswith("/api/ai/chat") and r.request.method=="POST") as pending:
+            p.get_by_role("button",name="Chính sách",exact=True).click()
+        response=pending.value
+        assert response.ok and response.request.post_data_json["conversation_history"]==[]
+        assert response.request.post_data_json["reset_context"] is True
+        self.expect(p.get_by_text(response.json()["data"]["answer"],exact=True)).to_be_visible()
+        self.expect(p.get_by_text("Mua cho nam",exact=True)).to_have_count(0)
+
     def customer_reviews(self):
         p=self.new_page()
         product,_=self.product(p)
@@ -891,6 +927,7 @@ def main():
                                 ("staff_order_management",suite.staff_order_management),
                                 ("admin_catalog_inventory",suite.admin_catalog_inventory),
                                 ("responsive_smoke",suite.responsive_smoke),
+                                ("stylist_demo_context",suite.stylist_demo_context),
                             ]:
                                 suite.run(name,case)
                             results=suite.results
@@ -911,7 +948,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==16 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==17 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())
