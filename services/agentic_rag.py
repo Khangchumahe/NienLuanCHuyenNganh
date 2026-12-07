@@ -622,6 +622,9 @@ class AgenticRAGEngine:
                 answer = self._generate_answer(
                     safe_query, history, profile, analysis, evidence,
                 )
+                from services.answer_verification import verify_catalog_answer
+                answer, verification = verify_catalog_answer(answer, evidence)
+                replaced = verification["status"] == "replaced"
                 with self._circuit_lock:
                     self._gemini_failure_count = 0
                 latency_ms = round((perf_counter() - started) * 1000, 1)
@@ -634,10 +637,12 @@ class AgenticRAGEngine:
                         "mode": "gemini + SQLite/RAG",
                         "intent": evidence.get("intent", analysis.get("intent")),
                         "outcome": evidence.get("outcome"),
-                        "generation_mode": "gemini_generated",
+                        "generation_mode": "verified_template" if replaced else "gemini_generated",
+                        "answer_verification": verification,
                         "gemini": {
                             "status": "called",
-                            "message": "Gemini đã phân tích yêu cầu và viết câu trả lời.",
+                            "message": ("Gemini đã gọi; backend dùng câu trả lời theo dữ liệu kiểm chứng."
+                                        if replaced else "Gemini đã phân tích yêu cầu và viết câu trả lời."),
                             "latency_ms": latency_ms,
                         },
                         "parameters": evidence.get("parameters", profile),

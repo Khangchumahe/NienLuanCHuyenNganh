@@ -183,7 +183,9 @@ def answer_provenance(mode, trace, provider_attempted):
                 or mode=='direct' and trace.get('generation_mode')=='direct_no_rag')
     return {
         'answer_source':'llm' if llm_answer else 'rules' if mode=='rules' else 'rules_fallback',
-        'llm_attempted':mode!='rules' and (llm_answer or provider_attempted or http_status is not None),
+        'llm_attempted':mode!='rules' and (llm_answer or provider_attempted or http_status is not None
+                                          or gemini_status=='called'),
+        'answer_verification':trace.get('answer_verification'),
         'llm_failed':mode=='auto' and gemini_status=='error',
         'gemini_status':gemini_status,
         'gemini_http_status':http_status,
@@ -196,7 +198,10 @@ def summarize_answer_sources(records):
     fallback=sum(row.get('answer_source')=='rules_fallback' for row in generated)
     count=len(generated)
     return {'generated_samples':count,'llm_answers':llm,'rules_fallback_answers':fallback,
-            'rules_answers':count-llm-fallback,'llm_fraction':llm/count if count else None,
+            'rules_answers':count-llm-fallback,
+            'verified_template_answers':sum((row.get('answer_verification') or {}).get('status')=='replaced'
+                                            for row in generated),
+            'llm_fraction':llm/count if count else None,
             'rules_fallback_fraction':fallback/count if count else None}
 
 
@@ -432,11 +437,11 @@ def main():
     jf=out/f'generation_{stamp}.json';jf.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     cf=out/f'generation_{stamp}.csv';fields=['id','group','configuration','question','response','retrieved_contexts',
         'answer_source','llm_attempted','llm_failed','gemini_status','gemini_http_status','judge_status',
-        'degraded','latency_ms','prompt_tokens_est','completion_tokens_est','error','judge_scores',
+        'degraded','answer_verification','latency_ms','prompt_tokens_est','completion_tokens_est','error','judge_scores',
         'expected_behavior','reference_answer','mode']
     with cf.open('w',encoding='utf-8-sig',newline='') as f:
         w=csv.DictWriter(f,fieldnames=fields,extrasaction='ignore');w.writeheader()
-        for row in records:w.writerow({**row,'retrieved_contexts':json.dumps(row['retrieved_contexts'],ensure_ascii=False),'judge_scores':json.dumps(row['judge_scores'],ensure_ascii=False)})
+        for row in records:w.writerow({**row,'retrieved_contexts':json.dumps(row['retrieved_contexts'],ensure_ascii=False),'judge_scores':json.dumps(row['judge_scores'],ensure_ascii=False),'answer_verification':json.dumps(row.get('answer_verification'),ensure_ascii=False)})
     manual=out/f'manual_review_{stamp}.csv'
     with manual.open('w',encoding='utf-8-sig',newline='') as f:
         w=csv.DictWriter(f,fieldnames=['id','group','question','response','answer_source','judge_scores','human_score_1_5','reviewer','notes']);w.writeheader()

@@ -1,10 +1,20 @@
 # Changelog
 
+## 2026-12-07 — Vòng S1: kiểm chứng giá và render tồn kho SKU
+
+- Thêm verifier deterministic cho giá VND xuất hiện tường minh trong câu Gemini dựa trên tập giá gốc/giảm của sản phẩm truy xuất; không lấy budget/review/history làm bằng chứng. Khi số tiền ngoài tập evidence, dùng template từ sản phẩm đã xác minh, giữ cảnh báo near-match.
+- Với exact SKU, render tên/màu/size/tồn kho hoặc trạng thái NO_MATCH/NO_VARIANT từ SQLite, không dùng câu Gemini để khẳng định tồn. Không gọi thêm model; giữ nguyên danh sách thẻ và contract API, thêm trace answer_verification.
+- Ghi generation_mode=verified_template khi thay câu, gemini.status=called nếu model thực sự được gọi; evaluator không tính template là câu LLM, bổ sung thống kê verified_template_answers và lý do thay thế JSON/CSV. Không coi việc không phát hiện mâu thuẫn là chứng minh faithfulness.
+- Giới hạn: S1 mới kiểm tra số tiền có đơn vị nhận diện được và exact SKU; chưa xác minh gán giá đúng từng sản phẩm, giá bằng chữ, ngữ nghĩa, toàn bộ stock/size/chính sách hoặc hallucination khác. Có thể thay câu vô hại khi nhắc ngân sách chưa khớp giá; cần đo tỷ lệ thay thế và rà tay. Chưa chạy lại RAGAS. Thêm test mock/offline; chờ CI.
+- Không chỉnh frontend, dữ liệu seed, nhãn hay artifact lịch sử.
+
 ## 2026-12-07 — Vòng R2: benchmark retrieval production offline
 
 - Thêm `evaluation/run_production_retrieval_eval.py`: đối chiếu SQL rules lịch sử, local chat thực, structured chat với analysis/generation stub; so sánh paired ablation cap 5 với pool đầy đủ trên cùng câu và cùng filter. Không gọi provider, không đưa nhãn vào luồng chatbot, giữ nguyên Top-3. SQL baseline outfit vẫn được cung cấp base từ nhãn theo giao thức v4 cũ; ghi rõ không so như điều kiện đầu vào giống nhau.
 - Kiểm tra nhãn frozen bằng SQL độc lập; tách search/outfit/decision, coverage/action, precision/recall/MRR/nDCG@3 trên tập reference không rỗng (kể cả miss), khoảng tin cậy bootstrap paired. Ghi hash dataset, seed, source, commit, nguồn phân tích và thời gian local; xuất JSON/CSV riêng.
-- Đây là ablation offline của bước retrieval, không phải điểm Gemini thật/RAGAS, không phải so sánh replay chính xác mã cũ hay held-out độc lập. Chưa đo full 182 mẫu sau R2; thêm 4 test cho harness.
+- Mốc `8a8c6c1`: Windows 452 passed, 26 subtests passed (92,71 giây), riêng R2 4 passed (4,39 giây); GitHub Actions 47747687711 PASS. Smoke 8 mẫu và full 182 mẫu (728 records), provider calls 0. Artifact local full `production_retrieval_r2_20261207_111636_117948.json/.csv` chưa push.
+- Full 182 mẫu: SQL rules/local chat/cap5/full lần lượt Action Accuracy 100/79,53/71,35/74,27%; Precision@3 rộng 74,72/60,40/47,20/50,56%; Recall@3 rộng 49,57/37,82/37,76/38,42%; strict precision@3 77,78/61,79/50,41/54,47%. Paired full-cap5: 5/182 đổi ranking; precision +3,36 điểm % (95% CI +0,67..+6,71), recall +0,66 (+0,13..+1,38), strict precision +4,07 (+0,81..+8,13), strict recall +0,94 (+0,16..+2,04). Giữ pool đầy đủ; chênh lệch với SQL/local cần phân tích theo từng mẫu, không suy ra Gemini thật yếu hơn vì stub cố định.
+- Đây là ablation offline của bước retrieval, không phải điểm Gemini thật/RAGAS, không phải replay chính xác mã cũ hay held-out độc lập. SQL baseline outfit nhận base từ nhãn; không dùng như phép so sánh công bằng toàn pipeline.
 - Frontend, ground truth và dữ liệu lịch sử giữ nguyên.
 
 ## 2026-12-07 — Vòng R1: ứng viên nội bộ và bộ lọc truy vấn Gemini
@@ -39,8 +49,8 @@
 | --- | --- | --- |
 | P | SKU, outfit, evidence và evaluator | Kiểm thử chức năng PASS; generation chưa đo lại |
 | Q | Nhận diện câu cần hỏi lại | v4 22/22; 444 test PASS, CI PASS |
-| R | Retrieval/ranking, ràng buộc catalog | R1 PASS; R2 harness đã thêm, chờ benchmark |
-| S | Kiểm chứng câu trả lời Gemini | Kế hoạch |
+| R | Retrieval/ranking, ràng buộc catalog | R1/R2 PASS; full 182 mẫu, cap ablation có lợi |
+| S | Kiểm chứng câu trả lời Gemini | S1 giá/SKU đã thêm; chờ kiểm thử |
 | T | Golden set và phương pháp chấm | Kế hoạch; không chỉnh nhãn để tăng điểm |
 | U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |
 | V | Rà soát backend, bảo mật, tài liệu niên luận | Kế hoạch |
