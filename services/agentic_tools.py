@@ -581,7 +581,10 @@ def db_suggest_outfit(product_name: str, limit: int = 3, companion_request: str 
         conn.create_function('outfit_family', 1, outfit_family)
         conn.create_function('catalog_subtype', 1, catalog_subtype)
         base_category = conn.execute('SELECT name FROM categories WHERE id=?', (base['category_id'],)).fetchone()[0]
-        request = fold(companion_request)
+        # The raw tail may be the base item itself ("phối đồ với <tên mẫu>").
+        # Do not classify that name as a requested companion category.
+        request = re.sub(r"(?<!\w)" + re.escape(fold(base["name"])) + r"(?!\w)", " ",
+                         fold(companion_request)).strip()
         compatible = {'outerwear': ('top', 'bottom'), 'top': ('bottom', 'dress'),
                       'bottom': ('top',), 'dress': ('outerwear',)}.get(outfit_family(base_category), ())
         targets = set()

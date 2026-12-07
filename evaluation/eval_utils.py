@@ -1,6 +1,7 @@
 """Small evaluation helpers that do not import Ragas or LlamaIndex."""
 import hashlib
 import json
+import math
 import statistics
 import time
 from pathlib import Path
@@ -85,7 +86,7 @@ def summarize_scores(records):
         if not isinstance(scores, dict):
             continue
         for key, value in scores.items():
-            if isinstance(value, (int, float)):
+            if type(value) in (int, float) and math.isfinite(value):
                 values.setdefault(key, []).append(float(value))
     return {
         key: {'N': len(scores), 'mean': statistics.mean(scores),

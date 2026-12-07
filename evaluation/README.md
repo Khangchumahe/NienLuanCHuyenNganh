@@ -69,3 +69,7 @@ Không cộng mẫu trùng. Gộp theo id, kiểm tra golden_set_sha256, seed_ca
 - Đọc evaluation/pricing.yaml và quota/model chính thức trước khi chạy Gemini.
 - Khi dừng vì quota, đợi quota hồi phục hoặc giảm sample/call cap/RPM rồi chạy --resume.
 - Đánh giá tiếng Việt và kết quả judge vẫn cần người trong nhóm rà thủ công.
+
+## 6. Tái lập sau sửa lỗi evidence-v2
+
+Evaluator ưu tiên dữ liệu SQLite đầy đủ trong answer_context/trace tool thay vì snippet giao diện. Với prompt lexical cũ chỉ lấy phần tài liệu, không lấy câu hỏi hay chỉ dẫn. Cache phân biệt reference_answer, provider, model, embedding và phiên bản adapter; checkpoint phân biệt thêm hash source và seed. Không resume checkpoint cũ thiếu chữ ký mới. Các báo cáo lịch sử giữ nguyên, không so sánh điểm trực tiếp với evidence-v2 như thể cùng giao thức. Dùng --results-dir mới cho lần chạy trước/sau. Đối với Ollama nên chỉ định riêng EVAL_EMBEDDING_MODEL phù hợp và ghi phiên bản/model digest khi báo cáo. Các nhãn tìm kiếm mở có thể có nhiều đáp án đúng; reference đơn lẻ không phải toàn bộ tập đáp án.

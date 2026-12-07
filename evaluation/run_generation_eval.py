@@ -1,5 +1,6 @@
 """Collect chatbot answers and optionally evaluate them with Ragas/LlamaIndex."""
 import argparse,csv,hashlib,json,math,os,sqlite3,sys,tempfile,time
+from importlib.metadata import PackageNotFoundError, version
 from contextlib import closing
 from datetime import datetime,timezone
 from pathlib import Path
@@ -15,6 +16,58 @@ REQUIRE_LLM_STOP='Dừng vì --require-llm: mẫu không nhận được câu tr
 JUDGE_INIT_STOP='Dừng vì không khởi tạo được giám khảo'
 
 def digest(value): return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+
+
+def evidence_contexts(trace):
+    """Use the full verified evidence, not the shortened UI trace or user prompt."""
+    augmented = trace.get("augmented_prompt")
+    if isinstance(augmented, str) and augmented.strip():
+        try:
+            payload = json.loads(augmented)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict) and payload:
+            return [json.dumps(payload, ensure_ascii=False, sort_keys=True)]
+        if isinstance(payload, list):
+            results = [call["result"] for call in payload
+                       if isinstance(call, dict) and call.get("result") is not None]
+            if results:
+                return [json.dumps(result, ensure_ascii=False, sort_keys=True) for result in results]
+        # Legacy lexical RAG prompt: only the retrieved documents are evidence.
+        marker = "=== DỮ LIỆU SẢN PHẨM TRÍCH XUẤT (RETRIEVED CONTEXT) ==="
+        if marker in augmented:
+            body = augmented.split(marker, 1)[1].split("=== CÂU HỎI CỦA KHÁCH HÀNG ===", 1)[0].strip()
+            return [body] if body.startswith("[Tài liệu ") else []
+    results = [call["result"] for call in trace.get("tool_calls_executed", [])
+               if isinstance(call, dict) and call.get("result") is not None]
+    if results:
+        return [json.dumps(result, ensure_ascii=False, sort_keys=True) for result in results]
+    return [json.dumps(chunk, ensure_ascii=False, sort_keys=True) if not isinstance(chunk, str) else chunk
+            for chunk in trace.get("retrieved_chunks", [])]
+
+
+def evaluation_source_signature():
+    paths = [ROOT / "seed_products.py"]
+    for directory in ("services", "database", "config", "evaluation"):
+        paths.extend(p for p in (ROOT / directory).rglob("*")
+                     if p.is_file() and p.suffix in {".py", ".sql", ".yaml", ".txt"}
+                     and "__pycache__" not in p.parts and "results" not in p.parts)
+    paths.extend((ROOT / "config").glob("*.json"))
+    return digest([(p.relative_to(ROOT).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
+                   for p in sorted(set(paths))])
+
+
+def evaluation_judge_signature(kind, model):
+    packages = {}
+    for name in ("ragas", "llama-index-core", "langchain-ollama", "langchain-google-genai",
+                 "llama-index-llms-ollama", "llama-index-llms-google-genai"):
+        try:
+            packages[name] = version(name)
+        except PackageNotFoundError:
+            packages[name] = None
+    embedding = os.environ.get("EVAL_EMBEDDING_MODEL") or (
+        "models/gemini-embedding-001" if kind == "gemini" else model if kind == "ollama" else None)
+    return digest(["evidence-v2", kind, model, embedding, packages, METRICS])
 
 
 def configured_judge_model(kind):
@@ -163,12 +216,13 @@ def missing_by_sample(samples,records,judge):
 
 def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, judges, budget,
                     record_path, cache_path, resume=False, require_llm=False, judge_factory=None,
-                    sample_times=None, generation_signature=None):
+                    sample_times=None, generation_signature=None, judge_signature=None):
     saved=load_checkpoint(record_path) if resume else []
     eligible_ids={sample['id'] for sample in samples}
     prior={row['id']:row for row in saved if row.get('id') in eligible_ids and row.get('mode')==mode
            and row.get('judge_model')==judge_model and row.get('golden_set_sha256')==golden_hash
            and row.get('generation_signature')==generation_signature
+           and row.get('judge_signature')==judge_signature
            and (mode=='rules' or row.get('answer_source')=='llm')}
     for row in prior.values():
         if mode=='rules':
@@ -184,7 +238,7 @@ def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, j
         row={'id':id_,'group':sample['group'],'question':sample['question'],'reference_answer':sample['reference_answer'],
              'expected_behavior':sample['expected_behavior'],'mode':mode,'judge_model':judge_model,
              'golden_set_sha256':golden_hash,'generation_done':False,'response':'','retrieved_contexts':[],
-             'generation_signature':generation_signature,
+             'generation_signature':generation_signature,'judge_signature':judge_signature,
              'prompt_tokens_est':0,'completion_tokens_est':0,'degraded':False,'error':False,'judge_scores':{},
              'answer_source':None,'llm_attempted':False,'llm_failed':False,'gemini_status':None,
              'gemini_http_status':None,
@@ -200,12 +254,7 @@ def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, j
                 budget.start_step()
                 answer=generate_answer(engine,sample,mode)
                 trace=answer.get('rag_trace',{})
-                contexts=list(map(str,trace.get('retrieved_chunks',[])))
-                for call in trace.get('tool_calls_executed',[]):
-                    if isinstance(call,dict) and call.get('result') is not None:
-                        contexts.append(json.dumps(call['result'],ensure_ascii=False))
-                if not contexts and trace.get('augmented_prompt'):
-                    contexts=[str(trace['augmented_prompt'])]
+                contexts=evidence_contexts(trace)
                 response=answer.get('answer','')
                 provenance=answer_provenance(mode, trace, budget.calls>starting_calls)
                 row.update(generation_done=True,response=response,retrieved_contexts=contexts,
@@ -222,7 +271,8 @@ def collect_samples(samples, *, mode, judge, judge_model, golden_hash, engine, j
             elif judge=='off':
                 row['judge_status']='judge_off'
             else:
-                key=judge_cache_key(row['question'],row['response'],row['retrieved_contexts'],judge_model+':k6-v1')
+                key=judge_cache_key(row['question'],row['response'],row['retrieved_contexts'],
+                                    digest([judge, judge_model, judge_signature, row['reference_answer'], 'evidence-v2']))
                 if key in cache:
                     row.update(judge_scores=cache[key],judge_status='cached')
                 else:
@@ -344,19 +394,19 @@ def main():
         dbmod.DB_PATH=str(db)
         from services.agentic_rag import AgenticRAGEngine
         engine=AgenticRAGEngine()
-        generation_signature=None if a.mode=='rules' else digest([
-            a.mode, engine.model, engine.thinking_level, engine.analysis_tool_mode,
-        ])
         with closing(sqlite3.connect(db)) as seed_conn:
-            seed_rows=[tuple(x) for x in seed_conn.execute('SELECT p.id,p.name,p.price,p.discount_price,p.material,p.style,p.is_published,v.sku,v.color,v.size,v.stock_quantity FROM products p LEFT JOIN product_variants v ON v.product_id=p.id ORDER BY p.id,v.id')]
+            seed_rows=[tuple(x) for x in seed_conn.execute('SELECT p.id,p.name,p.price,p.discount_price,p.material,p.style,p.size_guide,p.description,p.category_id,p.is_published,v.sku,v.color,v.size,v.stock_quantity FROM products p LEFT JOIN product_variants v ON v.product_id=p.id ORDER BY p.id,v.id')]
         seed_hash=digest(seed_rows)
+        generation_signature=digest([evaluation_source_signature(), seed_hash,
+                                     a.mode, engine.model, engine.thinking_level, engine.analysis_tool_mode])
+        judge_signature=evaluation_judge_signature(a.judge, judge_model)
         checkpoint=out/'generation_checkpoint.jsonl'
         records,stop_reason=collect_samples(
             samples,mode=a.mode,judge=a.judge,judge_model=judge_model,golden_hash=golden_hash,
             engine=engine,judges=None,budget=budget,judge_factory=lambda: make_judges(a.judge)[:3],
             record_path=checkpoint,cache_path=out/'judge_cache.json',resume=a.resume,
             require_llm=a.require_llm,sample_times=sample_times,
-            generation_signature=generation_signature,
+            generation_signature=generation_signature,judge_signature=judge_signature,
         )
     stamp=datetime.now().strftime('%Y%m%d_%H%M%S_%f');metrics='CHƯA ĐO' if a.judge=='off' else ('DỪNG VÌ HẠN MỨC' if stop_reason else 'see judge_scores; metric failures retained by type only')
     avg_input=sum(r.get('prompt_tokens_est',0) for r in records)/len(records) if records else 0
@@ -369,7 +419,7 @@ def main():
         'judge':a.judge,'judge_model':judge_model,'metrics':metrics,'random_seed':0,'rpm':a.rpm,'estimate':estimate,
         'average_tokens':{'input':avg_input,'output':avg_output},'stop_reason':stop_reason,
         'answer_sources':sources,'selected_sample_count':len(samples),'require_llm':a.require_llm,
-        'generation_signature':generation_signature,
+        'generation_signature':generation_signature,'judge_signature':judge_signature,
         'processed_sample_count':len(sample_times),
         'average_sample_time_ms':round(sum(sample_times)/len(sample_times),2) if sample_times else None,
         'provider_usage':budget.snapshot(),'missing_by_sample':missing_by_sample(samples,records,a.judge),
