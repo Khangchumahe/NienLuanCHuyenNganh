@@ -178,7 +178,11 @@ class RAGEngine:
             if live is None:  # deleted or hidden after the text-index lookup
                 continue
             price = selling_price(live)
-            if constraints['max_price'] is not None and price > constraints['max_price']:
+            upper = constraints['price_upper']
+            lower = constraints['price_lower']
+            if upper is not None and (price > upper or (price == upper and constraints['price_upper_exclusive'])):
+                continue
+            if lower is not None and price < lower:
                 continue
             sizes = [constraints['size']] if constraints['size'] else []
             if has_measurements:
@@ -310,6 +314,17 @@ class RAGEngine:
         return full_prompt
 
     @_synchronized
+    def has_mixed_gender_matches(self, query):
+        possible = self.retrieve(query, top_k=len(self.knowledge_base))
+        genders = {
+            "nam" if "nam" in fold(item["category"])
+            else "nữ" if "nu" in fold(item["category"])
+            else "unisex"
+            for item in possible
+        }
+        return {"nam", "nữ"} <= genders
+
+    @_synchronized
     def generate_response(self, query):
         """
         Bước 4: Generation & Tạo RAG Trace (Minh chứng trực quan luồng RAG)
@@ -318,29 +333,21 @@ class RAGEngine:
         if (
             (constraints["height"] is not None or constraints["weight"] is not None)
             and not detect_gender(query)
+            and self.has_mixed_gender_matches(query)
         ):
-            possible = self.retrieve(query, top_k=len(self.knowledge_base))
-            genders = {
-                "nam" if "nam" in fold(item["category"])
-                else "nữ" if "nu" in fold(item["category"])
-                else "unisex"
-                for item in possible
+            return {
+                "answer": "Bạn mua cho nam hay nữ ạ?",
+                "recommended_products": [],
+                "rag_trace": {
+                    "generation_mode": "template",
+                    "query": query,
+                    "query_tokens": self._tokenize(query),
+                    "retrieved_count": 0,
+                    "retrieved_chunks": [],
+                    "augmented_prompt": self.build_augmented_prompt(query, []),
+                    "outcome": "CLARIFY",
+                },
             }
-            if "nam" in genders and "nữ" in genders:
-                answer = "Bạn mua cho nam hay nữ ạ?"
-                return {
-                    "answer": answer,
-                    "recommended_products": [],
-                    "rag_trace": {
-                        "generation_mode": "template",
-                        "query": query,
-                        "query_tokens": self._tokenize(query),
-                        "retrieved_count": 0,
-                        "retrieved_chunks": [],
-                        "augmented_prompt": self.build_augmented_prompt(query, []),
-                        "outcome": "CLARIFY",
-                    },
-                }
 
         # Trích xuất sản phẩm liên quan
         retrieved_chunks = self.retrieve(query, top_k=3)

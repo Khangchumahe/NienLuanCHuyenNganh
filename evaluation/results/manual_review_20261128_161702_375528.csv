@@ -1,0 +1,4 @@
+﻿id,group,question,response,answer_source,judge_scores,human_score_1_5,reviewer,notes
+product_search-01,product_search,Tìm áo cotton phong cách công sở dưới 500000 đồng,"Chào bạn, AURA rất sẵn lòng tư vấn áo công sở chất liệu cotton dưới 500.000đ cho bạn ạ. 
+
+Bạn cho AURA biết thêm là mình mua áo cho nam hay cho nữ để AURA tìm đúng sản phẩm phù hợp nhất cho bạn nhé!",llm,"{'faithfulness': 0.3333333333333333, 'response_relevancy': 0.8819083754191568, 'context_recall': 0.0, 'llama_correctness': 4.5}",,,

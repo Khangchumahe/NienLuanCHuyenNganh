@@ -96,6 +96,7 @@ def test_gemini_function_call_history_is_bounded_to_ten_messages(monkeypatch):
 def test_chat_api_keeps_customer_profile_in_flask_session(monkeypatch):
     import app as app_module
 
+    monkeypatch.setenv("CHATBOT_MODE", "auto")
     app_module.rate_limiter.entries.clear()
     agent = Mock()
 

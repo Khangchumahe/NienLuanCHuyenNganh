@@ -1,5 +1,6 @@
 # Virtual environments and generated Python files
 .venv/
+.venv*/
 venv/
 __pycache__/
 *.py[cod]
@@ -30,3 +31,5 @@ database/*.bak-*
 evaluation/results/*.cache
 evaluation/results/*checkpoint*
 evaluation/results/judge_cache.json
+/evaluation/results/archive/
+/evaluation/results/heldout/

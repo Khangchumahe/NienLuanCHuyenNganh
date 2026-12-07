@@ -130,6 +130,9 @@ Mở trình duyệt bất kỳ (Chrome, Edge, Firefox) và truy cập: **`http:/
 | `AURA_DB_PATH` | Không | `C:\\tmp\\aura-demo.db`; mặc định là `database/store.db`. |
 | `GEMINI_API_KEY` | Không | `FAKE_GEMINI_KEY`; thiếu key thì dùng template cục bộ. |
 | `GEMINI_MODEL` | Không | `gemini-3.5-flash-lite`; nhóm xác nhận model còn được cung cấp trước demo. |
+| `GEMINI_THINKING_LEVEL` | Không | Khi bỏ biến, Gemini 3 Flash dùng `low`, mức thấp ưu tiên độ trễ và token mà không giả định model hỗ trợ `minimal`. Model khác dùng mặc định API. Đặt rỗng để bỏ trường, hoặc dùng `minimal\|low\|medium\|high` sau khi xác nhận model ID và mức được hỗ trợ trên trang model của Google. |
+| `GEMINI_ANALYSIS_TOOL_MODE` | Không | `any` yêu cầu mô hình gọi hàm phân tích. Có thể dùng `auto` để chẩn đoán nếu model từ chối `ANY`. Nếu không có function call, chatbot dùng câu trả lời dự phòng. |
+| `AURA_LLM_DEBUG` | Không | Mặc định `0`. Bật `1` khi cần ghi thông báo lỗi Gemini 4xx đã che key và giới hạn 500 ký tự. |
 | `CHATBOT_ENABLED` | Không | `1`; đặt `0` để tắt khẩn cấp chatbot. |
 | `CHATBOT_MODE` | Không | `auto`; chọn `auto`, `rules` hoặc `llm`. Khi thiếu key/thư viện thì tự fallback rules. |
 | `CHATBOT_DAILY_CALL_LIMIT` | Không | `1000`; giới hạn gọi LLM toàn hệ thống/ngày. |
@@ -156,6 +159,13 @@ python seed_accounts.py
 ```
 
 Script bỏ qua nhóm thiếu email hoặc mật khẩu, từ chối mật khẩu dưới 8 ký tự, và không in mật khẩu/hash. Chạy lại không đổi mật khẩu hoặc vai trò của email đã tồn tại. Đăng ký qua `POST /api/auth/register` luôn tạo `CUSTOMER`, kể cả khi gửi thêm `role`.
+
+Tạo tài khoản ADMIN/STAFF tương tác từ terminal bằng các biến sau (đặt ở `.env` local hoặc môi trường tiến trình; không ghi mật khẩu vào Git):
+
+- ADMIN: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, tùy chọn `ADMIN_NAME`, `ADMIN_PHONE`.
+- STAFF: `STAFF_EMAIL`, `STAFF_PASSWORD`, tùy chọn `STAFF_NAME`, `STAFF_PHONE`.
+
+Sau khi đặt biến, chạy `python seed_accounts.py`. Lệnh tạo vai trò theo tên biến; endpoint đăng ký công khai chỉ tạo CUSTOMER. Ví dụ PowerShell: `$env:ADMIN_EMAIL='admin@example.test'; $env:ADMIN_PASSWORD='<mật-khẩu-mạnh>'; python seed_accounts.py`. Không dùng mật khẩu mẫu cho môi trường dùng chung.
 
 ### Kiểm thử
 

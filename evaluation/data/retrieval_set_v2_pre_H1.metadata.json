@@ -1,0 +1,18 @@
+{
+  "generated_by": "Codex",
+  "reviewed": false,
+  "sample_count": 60,
+  "seed_catalog_hash": "24ee9834c945a7e8afe98924c529c4e2400bb67f3f82aa64a6df31c9e1492a53",
+  "retrieval_set_sha256": "9c648cb901e5d6a84b74f43610f99579df390eb285df19686e99ca078bad845e",
+  "random_seed": 0,
+  "label_origin": "Fixed, manually authored labels in build_retrieval_set_v2.py; SQL only derives relevant_ids and does not use system extraction.",
+  "availability_scope": "published products with at least one in-stock variant; default rules retriever is in-stock only.",
+  "fields": [
+    "category",
+    "budget",
+    "color",
+    "size",
+    "material",
+    "in_stock"
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "metadata": {
+    "command": "python evaluation/run_generation_eval.py --mode auto --judge gemini",
+    "run_at_utc": "2026-11-28T09:17:02.375528+00:00",
+    "python": "3.11.9",
+    "ragas": "0.2.15",
+    "llama-index-core": "0.12.52",
+    "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+    "seed_catalog_hash": "aedc5e3df57cd58a551045c3f55a5485df8cf3b5f3b507bf0b9627ff0c5018ff",
+    "sample_count": 1,
+    "retrieved_contexts_definition": "Product, stock, size, outfit, order or policy tool rows/results and RAG chunks that were actually provided/used for the answer. No phone, address, email, or full customer name is included.",
+    "judge": "gemini",
+    "judge_model": "gemini-3.5-flash-lite",
+    "metrics": "see judge_scores; metric failures retained by type only",
+    "random_seed": 0,
+    "rpm": 5,
+    "estimate": {
+      "logical_judge_evaluations": 4,
+      "bounded_evaluations": 4,
+      "estimated_input_tokens": 722,
+      "estimated_output_tokens": 512,
+      "estimation": "Approximation at one request/metric/sample; metric internals may make multiple provider calls.",
+      "logical_generation_steps": 2,
+      "judge_initialization_requests": 1,
+      "logical_provider_step_floor": 7,
+      "actual_call_cap": 15,
+      "uncapped_demand_estimate": {
+        "provider_attempts_assumed": 7,
+        "estimated_input_tokens": 1086,
+        "estimated_output_tokens": 896
+      },
+      "capped_demand_estimate": {
+        "provider_attempts_assumed": 7,
+        "estimated_input_tokens": 1086,
+        "estimated_output_tokens": 896
+      },
+      "forecast_missing_by_sample": {},
+      "estimate_limit": "Lập lịch giả định một request mỗi bước. Embedding, metric nhiều bước và retry có thể cần nhiều lượt hơn."
+    },
+    "average_tokens": {
+      "input": 108.0,
+      "output": 49.0
+    },
+    "stop_reason": null,
+    "answer_sources": {
+      "generated_samples": 1,
+      "llm_answers": 1,
+      "rules_fallback_answers": 0,
+      "rules_answers": 0,
+      "llm_fraction": 1.0,
+      "rules_fallback_fraction": 0.0
+    },
+    "selected_sample_count": 1,
+    "require_llm": true,
+    "generation_signature": "b5f958ceb3c8652612e2216eac3998b8501c07fc38a187004cc6f3882c091bcf",
+    "processed_sample_count": 1,
+    "average_sample_time_ms": 133001.48,
+    "provider_usage": {
+      "actual_provider_calls": 12,
+      "retry_count": 0,
+      "calls_by_surface": {
+        "gemini_sdk": 4,
+        "gemini_gapic": 8
+      },
+      "actual_tokens": {
+        "input": 5159,
+        "output": 823
+      },
+      "responses_with_token_usage": {
+        "input": 9,
+        "output": 9
+      },
+      "elapsed_seconds": 135.969
+    },
+    "missing_by_sample": {},
+    "caveat": "SDK attempts include failed requests. Token totals include only usage supplied by the provider; null means unavailable."
+  },
+  "records": [
+    {
+      "id": "product_search-01",
+      "group": "product_search",
+      "question": "Tìm áo cotton phong cách công sở dưới 500000 đồng",
+      "reference_answer": "Mẫu phù hợp trong dữ liệu seed: Áo Sơ Mi Nam Oxford Đen, giá 379,000 VNĐ.",
+      "expected_behavior": "answer",
+      "mode": "auto",
+      "judge_model": "gemini-3.5-flash-lite",
+      "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+      "generation_done": true,
+      "response": "Chào bạn, AURA rất sẵn lòng tư vấn áo công sở chất liệu cotton dưới 500.000đ cho bạn ạ. \n\nBạn cho AURA biết thêm là mình mua áo cho nam hay cho nữ để AURA tìm đúng sản phẩm phù hợp nhất cho bạn nhé!",
+      "retrieved_contexts": [
+        "{\n  \"verified_search\": {\n    \"status\": \"CLARIFY_GENDER\",\n    \"found\": true,\n    \"count\": 4,\n    \"score\": 1.0,\n    \"instruction\": \"Chỉ giới thiệu các sản phẩm trong products, không thêm mẫu khác.\",\n    \"products\": [],\n    \"clarification\": \"Bạn mua cho nam hay nữ ạ?\"\n  },\n  \"measurements\": {\n    \"height_cm\": null,\n    \"weight_kg\": null\n  },\n  \"size_guidance\": [],\n  \"size_note\": \"\"\n}"
+      ],
+      "generation_signature": "b5f958ceb3c8652612e2216eac3998b8501c07fc38a187004cc6f3882c091bcf",
+      "prompt_tokens_est": 108,
+      "completion_tokens_est": 49,
+      "degraded": false,
+      "error": false,
+      "judge_scores": {
+        "faithfulness": 0.3333333333333333,
+        "response_relevancy": 0.8819083754191568,
+        "context_recall": 0.0,
+        "llama_correctness": 4.5
+      },
+      "answer_source": "llm",
+      "llm_attempted": true,
+      "llm_failed": false,
+      "gemini_status": "called",
+      "gemini_http_status": null,
+      "configuration": "B_auto_agentic",
+      "judge_status": "done",
+      "latency_ms": 133001.48
+    }
+  ],
+  "judge_score_source": "llm",
+  "judge_score_summary": {
+    "faithfulness": {
+      "N": 1,
+      "mean": 0.3333333333333333,
+      "sample_stddev": null
+    },
+    "response_relevancy": {
+      "N": 1,
+      "mean": 0.8819083754191568,
+      "sample_stddev": null
+    },
+    "context_recall": {
+      "N": 1,
+      "mean": 0.0,
+      "sample_stddev": null
+    },
+    "llama_correctness": {
+      "N": 1,
+      "mean": 4.5,
+      "sample_stddev": null
+    }
+  },
+  "behavior_metrics": "CHƯA ĐO: reviewed expectations and ownership-isolation test data are required"
+}

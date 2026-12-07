@@ -20,6 +20,7 @@ _PERSONAL_PATTERNS = (
     re.compile(r"(?<!\d)(?:\+?84|0)(?:[ .-]?\d){8,10}(?!\d)"),
     re.compile(r"(?i)\b(?:địa chỉ|address)\s*[:=]\s*[^,;.!?\n]{4,}"),
 )
+_ORDER_CODE = re.compile(r"\bORD-[A-Z0-9-]+\b", re.IGNORECASE)
 
 
 def sanitize_secret(value):
@@ -34,6 +35,28 @@ def redact_personal_data(value):
     for pattern in _PERSONAL_PATTERNS:
         text = pattern.sub("[đã ẩn thông tin liên hệ]", text)
     return text[:500]
+
+
+def redact_unowned_order_codes(value, customer_user_id):
+    """Remove order identifiers unless the signed-in customer owns the order."""
+    text = str(value or "")
+    codes = list(dict.fromkeys(_ORDER_CODE.findall(text)))
+    if not codes:
+        return text
+    from database.db import get_db_connection
+    conn = get_db_connection()
+    try:
+        for code in codes:
+            row = conn.execute(
+                "SELECT 1 FROM customer_order_links l JOIN orders o ON o.id=l.order_id "
+                "WHERE o.order_code=? COLLATE NOCASE AND l.user_id=?",
+                (code, customer_user_id),
+            ).fetchone() if customer_user_id is not None else None
+            if row is None:
+                text = re.sub(re.escape(code), "[mã đơn đã ẩn]", text, flags=re.IGNORECASE)
+        return text
+    finally:
+        conn.close()
 
 
 def _limits():

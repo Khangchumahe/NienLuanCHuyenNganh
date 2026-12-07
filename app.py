@@ -683,6 +683,8 @@ def api_ai_chat():
             chat_data['cache_hit'] = False
             if effective_mode == 'rules' and requested_mode != 'rules':
                 chat_data['answer'] = ('Chatbot đang ở chế độ cơ bản theo dữ liệu cửa hàng. ' + chat_data.get('answer', ''))
+            from services.chatbot_guardrails import redact_unowned_order_codes
+            chat_data['answer'] = redact_unowned_order_codes(chat_data.get('answer', ''), customer_user_id)
             if not degraded and cacheable:
                 put_cached(message, cache_version, {k: v for k, v in chat_data.items() if k != 'cache_hit'})
             trace_status=chat_data.get('rag_trace',{}).get('gemini',{}).get('status')

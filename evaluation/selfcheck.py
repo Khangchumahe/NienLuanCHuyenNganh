@@ -20,12 +20,18 @@ SYMBOLS = {
         ('ragas.embeddings', 'LangchainEmbeddingsWrapper'),
     ],
     'llama-index-core': [
-        ('llama_index.core.indices', 'BaseRetriever'), ('llama_index.core.schema', 'QueryBundle'),
+        ('llama_index.core.retrievers', 'BaseRetriever'), ('llama_index.core.schema', 'QueryBundle'),
         ('llama_index.core.schema', 'NodeWithScore'), ('llama_index.core.schema', 'TextNode'),
         ('llama_index.core.evaluation', 'RetrieverEvaluator'),
         ('llama_index.core.evaluation', 'FaithfulnessEvaluator'),
         ('llama_index.core.evaluation', 'RelevancyEvaluator'),
         ('llama_index.core.evaluation', 'CorrectnessEvaluator'),
+        ('llama_index.llms.google_genai', 'GoogleGenAI'),
+        ('llama_index.llms.ollama', 'Ollama'),
+        ('langchain_google_genai', 'ChatGoogleGenerativeAI'),
+        ('langchain_google_genai', 'GoogleGenerativeAIEmbeddings'),
+        ('langchain_ollama', 'ChatOllama'),
+        ('langchain_ollama', 'OllamaEmbeddings'),
     ],
 }
 

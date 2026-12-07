@@ -68,7 +68,8 @@ def write_checkpoint(path, records):
 
 
 def is_resumable_completed(row):
-    return row.get('judge_status') not in ('stopped_quota', 'pending_budget', 'error')
+    return row.get('judge_status') not in ('stopped_quota','stopped_call_budget','pending_budget',
+                                          'pending','incomplete_metrics','error')
 
 
 def throttle(rpm, sleeper=time.sleep):

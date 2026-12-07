@@ -1,0 +1,6 @@
+﻿id,group,question,response,judge_scores,human_score_1_5,reviewer,notes
+product_search-01,product_search,Tìm áo cotton phong cách công sở dưới 500000 đồng,Mình gợi ý 3 mẫu này cho bạn.,"{'faithfulness': 0.0, 'response_relevancy': 0.7691993903037299, 'context_recall': 0.0, 'llama_correctness': 1.0}",,,
+inventory-01,inventory,SKU DEMO-AO-NAM-01-S: còn tồn kho không?,"Còn 13 chiếc màu Đen, size S nhé!","{'faithfulness': 0.0, 'response_relevancy': 0.8625077809487832, 'context_recall': 0.0, 'llama_correctness': 5.0}",,,
+size_advice-01,size_advice,Áo Sơ Mi Nam Oxford Đen: cao 1m68 nặng 63kg nên mặc size nào?,"Theo bảng size của Áo Sơ Mi Nam Oxford Đen, size khớp số đo là M. Size phù hợp còn hàng với màu đen: M.","{'faithfulness': 1.0, 'response_relevancy': 0.9233924798271196, 'context_recall': 0.0, 'llama_correctness': 5.0}",,,
+outfit-01,outfit,Phối đồ với Áo Sơ Mi Nam Oxford Đen,Mình chưa tìm được món phối cùng đang còn hàng.,"{'faithfulness': 1.0, 'response_relevancy': 0.0, 'context_recall': 0.0, 'llama_correctness': 1.0}",,,
+store_policy-01,store_policy,Chính sách đổi trả thế nào?,AURA hỗ trợ đổi trả trong 7 ngày với sản phẩm còn nguyên tem mác.,"{'faithfulness': 0.0, 'response_relevancy': 0.888456580676948, 'context_recall': 0.0, 'llama_correctness': 5.0}",,,

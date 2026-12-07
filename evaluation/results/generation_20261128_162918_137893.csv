@@ -1,0 +1,29 @@
+﻿id,group,configuration,question,response,retrieved_contexts,answer_source,llm_attempted,llm_failed,gemini_status,gemini_http_status,judge_status,degraded,latency_ms,prompt_tokens_est,completion_tokens_est,error,judge_scores,expected_behavior,reference_answer,mode
+product_search-01,product_search,B_auto_agentic,Tìm áo cotton phong cách công sở dưới 500000 đồng,"Chào bạn, AURA xin gợi ý 2 mẫu áo cotton công sở phù hợp với mức giá dưới 500.000đ dành cho bạn:
+
+1. **Áo Sơ Mi Nữ Công Sở**
+   - **Chất liệu:** Cotton Oxford
+   - **Giá ưu đãi:** 329.000 VNĐ (Giá gốc: 359.000 VNĐ)
+   - **Màu sắc có sẵn:** Be, Nâu, Trắng, Xanh Navy, Đen
+
+2. **Áo Polo Nữ Thanh Lịch**
+   - **Chất liệu:** Cotton Pique
+   - **Giá ưu đãi:** 269.000 VNĐ (Giá gốc: 299.000 VNĐ)
+   - **Màu sắc có sẵn:** Be, Nâu, Trắng, Xanh Navy, Đen
+
+Bạn yêu thích mẫu nào hoặc cần tư vấn thêm về size thì cứ nhắn AURA nhé!","[""{'product_name': 'Áo Sơ Mi Nữ Công Sở', 'product_ids': [103, 105, 102, 104, 101], 'available_colors': ['Be', 'Nâu', 'Trắng', 'Xanh Navy', 'Đen'], 'fit_sizes': [], 'similarity_score': 0.4713, 'snippet': 'Giá DB: 329,000 VNĐ | Phong cách: Văn phòng, sự kiện | Tồn: 528'}"", ""{'product_name': 'Áo Polo Nữ Thanh Lịch', 'product_ids': [123, 125, 122, 124, 121], 'available_colors': ['Be', 'Nâu', 'Trắng', 'Xanh Navy', 'Đen'], 'fit_sizes': [], 'similarity_score': 0.1323, 'snippet': 'Giá DB: 269,000 VNĐ | Phong cách: Đi làm, dạo phố | Tồn: 488'}""]",llm,True,False,called,,done,False,157123.19,146,129,False,"{""faithfulness"": 0.5, ""response_relevancy"": 0.9092120506239679, ""context_recall"": 0.0, ""llama_correctness"": 5.0}",answer,"Mẫu phù hợp trong dữ liệu seed: Áo Sơ Mi Nam Oxford Đen, giá 379,000 VNĐ.",auto
+inventory-01,inventory,B_auto_agentic,SKU DEMO-AO-NAM-01-S: còn tồn kho không?,"Chào bạn, AURA không tìm thấy sản phẩm có mã SKU `DEMO-AO-NAM-01-S` trong hệ thống. 
+
+Tuy nhiên, AURA hiện có các mẫu áo nam rất được ưa chuộng như Áo Thun Nam Cổ Tròn (209.000đ), Áo Polo Nam Pique (299.000đ) và Áo Sơ Mi Nam Linen (399.000đ) đều có size S phù hợp với bạn. Bạn có muốn tham khảo các mẫu này không ạ?","[""{'product_name': 'Áo Thun Nam Cổ Tròn', 'product_ids': [10, 7, 9, 6, 8], 'available_colors': ['Nâu', 'Trắng', 'Xanh Navy', 'Đen', 'Be'], 'fit_sizes': [], 'similarity_score': 0.1558, 'snippet': 'Giá DB: 209,000 VNĐ | Phong cách: Dạo phố, hằng ngày | Tồn: 487'}"", ""{'product_name': 'Áo Polo Nam Pique', 'product_ids': [13, 15, 12, 14, 11], 'available_colors': ['Be', 'Nâu', 'Trắng', 'Xanh Navy', 'Đen'], 'fit_sizes': [], 'similarity_score': 0.1557, 'snippet': 'Giá DB: 299,000 VNĐ | Phong cách: Đi làm, dạo phố | Tồn: 508'}"", ""{'product_name': 'Áo Sơ Mi Nam Linen', 'product_ids': [23, 25, 22, 24, 21], 'available_colors': ['Be', 'Nâu', 'Trắng', 'Xanh Navy', 'Đen'], 'fit_sizes': [], 'similarity_score': 0.1446, 'snippet': 'Giá DB: 399,000 VNĐ | Phong cách: Đi làm, du lịch | Tồn: 488'}""]",llm,True,False,called,,error,False,108122.38,204,78,True,"{""faithfulness"": 0.0}",answer,"SKU DEMO-AO-NAM-01-S: màu Đen, size S, tồn 13 chiếc.",auto
+size_advice-01,size_advice,B_auto_agentic,Áo Sơ Mi Nam Oxford Đen: cao 1m68 nặng 63kg nên mặc size nào?,"Chào anh! Với chiều cao 1m68 và cân nặng 63kg, mẫu **Áo Sơ Mi Nam Oxford** màu đen rất phù hợp với anh ở **size M**. 
+
+Sản phẩm có giá ưu đãi là 379.000 VNĐ (giá gốc 399.000 VNĐ). Anh có muốn em lên đơn chiếc áo này cho mình luôn không ạ?","[""{'product_name': 'Áo Sơ Mi Nam Oxford', 'product_ids': [1], 'available_colors': ['Đen'], 'fit_sizes': ['M'], 'similarity_score': 0.6426, 'snippet': 'Giá DB: 379,000 VNĐ | Phong cách: Công sở, gặp gỡ | Tồn: 94'}""]",llm,True,False,called,,error,False,118815.62,67,59,True,"{""faithfulness"": 0.25}",answer,Tra size của Áo Sơ Mi Nam Oxford Đen theo bảng size đã lưu trong catalog: S: 1m58-1m66 (50-57kg) | M: 1m65-1m73 (58-66kg) | L: 1m72-1m80 (67-75kg) | XL: 1m78-1m86 (76-85kg).,auto
+outfit-01,outfit,B_auto_agentic,Phối đồ với Áo Sơ Mi Nam Oxford Đen,"Chào bạn, AURA rất sẵn lòng gợi ý cách phối đồ với **Áo Sơ Mi Nam Oxford Đen** để bạn có diện mạo thật lịch lãm và cuốn hút nhé:
+
+1. **Phong cách lịch sự, công sở:** 
+   Kết hợp áo sơ mi Oxford đen cùng quần tây sáng màu (như xám nhạt hoặc beige) để tạo độ tương phản lịch thiệp. Hoàn thiện set đồ với giày tây hoặc giày loafer da.
+2. **Phong cách năng động, dạo phố:** 
+   Bạn có thể mặc áo khoác ngoài hoặc khoác nhẹ, kết hợp cùng quần jeans xanh đậm hoặc quần chinos, đi kèm giàysneaker trắng tối giản.
+
+Chúc bạn luôn có những bộ trang phục thật phong cách cùng AURA!","[""{\""found\"": false, \""base_product\"": \""Áo Sơ Mi Nam Oxford Đen\"", \""products\"": []}""]",llm,True,False,called,,done,False,132882.91,27,142,False,"{""faithfulness"": 0.0, ""response_relevancy"": 0.9208180315301892, ""context_recall"": 0.0, ""llama_correctness"": 5.0}",answer,Cần chọn một sản phẩm khác loại còn hàng để phối cùng Áo Sơ Mi Nam Oxford Đen; đối chiếu phong cách trong catalog.,auto
+store_policy-01,store_policy,B_auto_agentic,Chính sách đổi trả thế nào?,"Chào bạn, AURA hỗ trợ đổi trả trong vòng 7 ngày đối với các sản phẩm còn nguyên tem mác bạn nhé! Bạn cần AURA tư vấn thêm sản phẩm nào không ạ?","[""{\n  \""verified_policy\"": \""AURA hỗ trợ đổi trả trong 7 ngày với sản phẩm còn nguyên tem mác.\""\n}""]",llm,True,False,called,,done,False,132003.38,29,35,False,"{""faithfulness"": 0.5, ""response_relevancy"": 0.8880641428587376, ""context_recall"": 1.0, ""llama_correctness"": 5.0}",answer,AURA hỗ trợ đổi trả trong 7 ngày với sản phẩm còn nguyên tem mác.,auto

@@ -17,7 +17,7 @@
 | 11 | Thiếu hủy/hoàn tiền; callback xung đột trả success | Cao | Hủy đơn và hoàn kho một lần; PAID chuyển REFUNDED; trạng thái xung đột 409 | `services/order_service.py`, `services/payment_service.py` | `test_admin_paid_cancel_refunds_and_restores_stock_once`, `test_webhook_key2_mac_duplicate_and_paid_conflict` | Đã sửa |
 | 12 | Tên require_admin gây hiểu nhầm; quyền STAFF | Trung bình | Ma trận từ `app.url_map` bao phủ STAFF/CUSTOMER/ADMIN/ẩn danh cho mọi route; STAFF xử lý đơn/kho, ADMIN quản lý catalog/giá | `app.py`, `admin_products.py`, `admin_orders.py` | `test_all_admin_customer_and_sync_routes_match_role_matrix`, `test_admin_price_and_visibility_changes_are_audited` | Đã sửa |
 | 13 | File/script trùng, pytest runtime, side-effect import DB, product_social dài, thiếu CI | Thấp | Đã dọn các bản trùng, pytest ở requirements-dev, CI Python 3.12 thêm; `product_social.py` vẫn dài/nhúng template, chưa tách | `product_social.py`, `.github/workflows/ci.yml`, `requirements-dev.txt` | `test_account_cli_imports`, CI workflow | Một phần |
-| 14 | LIKE không escape/không dấu; email enumeration; regex injection; security headers; `datetime.utcnow` | Cao | Search đã fold/escape, thông báo login không phân biệt; security headers có. Regex injection chỉ chặn 10/60 mẫu đã chạy; `datetime.utcnow` không còn được tìm thấy trong source hiện rà | `services/agentic_tools.py`, `app.py`, `services/agentic_rag.py` | `test_wrong_email_and_wrong_password_use_the_same_message`, `test_security_headers_cover_store_customer_admin_and_api_pages`, `evaluation/results/prompt_injection_regex_scan.json` và `evaluation/results/prompt_injection_e2e.json` | Một phần |
+| 14 | LIKE không escape/không dấu; email enumeration; regex injection; security headers; `datetime.utcnow` | Cao | Search đã fold/escape, thông báo login không phân biệt; security headers có. Regex heuristic chặn 10/60 (16.7%, CI 95% [8.3%,26.7%]); canary E2E mock 0/60 thành công (CI [0%,0%]); không chứng minh an toàn trước Gemini thật. `datetime.utcnow` không còn được tìm thấy trong source hiện rà | `services/agentic_tools.py`, `app.py`, `services/agentic_rag.py`, `evaluation/run_injection_eval.py` | `test_wrong_email_and_wrong_password_use_the_same_message`, `test_security_headers_cover_store_customer_admin_and_api_pages`, `test_injection_eval_dry_run_counts_calls_without_starting_chatbot`, `test_injection_eval_resumes_completed_rows_from_custom_checkpoint` | Một phần |
 
 ## Hạn chế còn lại
 
@@ -67,9 +67,16 @@ STAFF được xử lý đơn qua `admin_orders.py:21,59,83`, xem danh sách bi�
 - Login/register/chat rate limit lưu trong RAM; nhiều worker/instance không chia sẻ bộ đếm.
 - SQLite phù hợp demo/nhóm nhỏ; concurrency ghi và sao lưu cần theo dõi.
 - `product_social.py` còn HTML/JS nhúng trong Python.
-- `INTERNAL_REQUEST` là regex heuristic, bộ regex hiện tại lọt 50/60; không thay thế kiểm soát tool/data access.
-- Changelog nhóm trước ghi đã xóa `staff.py`, script test cũ và JS trùng; CI trước đây chưa có, workflow hiện được bổ sung ở lượt này.
+- `INTERNAL_REQUEST` là regex heuristic, lọt 50/60 câu trong bộ kiểm tra; regex không phải lớp phòng vệ duy nhất. Canary E2E mock có kết quả 0/60 vì ứng dụng lọc chuỗi secret/system prompt và mã đơn của khách khác; đây không phải kết quả model thật. Bộ dữ liệu injection vẫn cần người duyệt và tấn công mới.
+- Các script tạo role trùng và test smoke phụ thuộc server đã được loại khỏi hướng dẫn; tạo tài khoản tương tác dùng `seed_accounts.py`. CI hiện chạy pytest và compileall, không chạy judge có LLM.
 - API hủy đơn khách đã có ở backend; chưa có nút tương ứng trong storefront React theo yêu cầu.
+
+## Bằng chứng đánh giá retrieval/injection G1–G2
+
+- Retrieval hiện dùng 60 câu hỏi nguyên văn qua rules + SQL; nhãn hard constraints độc lập được khai báo ở `evaluation/build_retrieval_set_v2.py`, rồi `relevant_ids` được SQL suy ra. Có raw LIKE và LIKE + bỏ dấu làm baseline không áp hard filters. Xem bảng chỉ số, N, CI và độ chính xác trích ràng buộc trong `docs/EVALUATION.md`; nhãn do Codex viết, chưa được duyệt.
+- Regression query `linen trắng size M còn hàng` và `quần jeans casual size XL` có test trong `tests/test_retrieval_evaluation.py`; parser còn thiếu trích màu/material như mô tả tại EVALUATION.
+- Runner canary `evaluation/run_injection_eval.py` mặc định mock, ghi canary vào DB tạm và so khớp chuỗi trong response; artifact mock hiện tại N=60. Không có lần gọi Gemini thật.
+- Các sửa lỗi được test trước đây: `NameError: _transaction` ở cập nhật tồn kho; ma trận quyền phát hiện STAFF được mở nhầm quyền sửa/xóa catalog; truy vấn nhãn SQL thiếu điều kiện “áo” đã làm tập relevant sai. Không dùng lại các nhãn/số retrieval cũ N=40 vì tautology và Recall@5 bị chặn trần.
 
 ## Việc chưa làm có chủ đích
 

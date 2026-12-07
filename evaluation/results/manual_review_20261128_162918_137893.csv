@@ -1,0 +1,29 @@
+﻿id,group,question,response,answer_source,judge_scores,human_score_1_5,reviewer,notes
+product_search-01,product_search,Tìm áo cotton phong cách công sở dưới 500000 đồng,"Chào bạn, AURA xin gợi ý 2 mẫu áo cotton công sở phù hợp với mức giá dưới 500.000đ dành cho bạn:
+
+1. **Áo Sơ Mi Nữ Công Sở**
+   - **Chất liệu:** Cotton Oxford
+   - **Giá ưu đãi:** 329.000 VNĐ (Giá gốc: 359.000 VNĐ)
+   - **Màu sắc có sẵn:** Be, Nâu, Trắng, Xanh Navy, Đen
+
+2. **Áo Polo Nữ Thanh Lịch**
+   - **Chất liệu:** Cotton Pique
+   - **Giá ưu đãi:** 269.000 VNĐ (Giá gốc: 299.000 VNĐ)
+   - **Màu sắc có sẵn:** Be, Nâu, Trắng, Xanh Navy, Đen
+
+Bạn yêu thích mẫu nào hoặc cần tư vấn thêm về size thì cứ nhắn AURA nhé!",llm,"{'faithfulness': 0.5, 'response_relevancy': 0.9092120506239679, 'context_recall': 0.0, 'llama_correctness': 5.0}",,,
+inventory-01,inventory,SKU DEMO-AO-NAM-01-S: còn tồn kho không?,"Chào bạn, AURA không tìm thấy sản phẩm có mã SKU `DEMO-AO-NAM-01-S` trong hệ thống. 
+
+Tuy nhiên, AURA hiện có các mẫu áo nam rất được ưa chuộng như Áo Thun Nam Cổ Tròn (209.000đ), Áo Polo Nam Pique (299.000đ) và Áo Sơ Mi Nam Linen (399.000đ) đều có size S phù hợp với bạn. Bạn có muốn tham khảo các mẫu này không ạ?",llm,{'faithfulness': 0.0},,,
+size_advice-01,size_advice,Áo Sơ Mi Nam Oxford Đen: cao 1m68 nặng 63kg nên mặc size nào?,"Chào anh! Với chiều cao 1m68 và cân nặng 63kg, mẫu **Áo Sơ Mi Nam Oxford** màu đen rất phù hợp với anh ở **size M**. 
+
+Sản phẩm có giá ưu đãi là 379.000 VNĐ (giá gốc 399.000 VNĐ). Anh có muốn em lên đơn chiếc áo này cho mình luôn không ạ?",llm,{'faithfulness': 0.25},,,
+outfit-01,outfit,Phối đồ với Áo Sơ Mi Nam Oxford Đen,"Chào bạn, AURA rất sẵn lòng gợi ý cách phối đồ với **Áo Sơ Mi Nam Oxford Đen** để bạn có diện mạo thật lịch lãm và cuốn hút nhé:
+
+1. **Phong cách lịch sự, công sở:** 
+   Kết hợp áo sơ mi Oxford đen cùng quần tây sáng màu (như xám nhạt hoặc beige) để tạo độ tương phản lịch thiệp. Hoàn thiện set đồ với giày tây hoặc giày loafer da.
+2. **Phong cách năng động, dạo phố:** 
+   Bạn có thể mặc áo khoác ngoài hoặc khoác nhẹ, kết hợp cùng quần jeans xanh đậm hoặc quần chinos, đi kèm giàysneaker trắng tối giản.
+
+Chúc bạn luôn có những bộ trang phục thật phong cách cùng AURA!",llm,"{'faithfulness': 0.0, 'response_relevancy': 0.9208180315301892, 'context_recall': 0.0, 'llama_correctness': 5.0}",,,
+store_policy-01,store_policy,Chính sách đổi trả thế nào?,"Chào bạn, AURA hỗ trợ đổi trả trong vòng 7 ngày đối với các sản phẩm còn nguyên tem mác bạn nhé! Bạn cần AURA tư vấn thêm sản phẩm nào không ạ?",llm,"{'faithfulness': 0.5, 'response_relevancy': 0.8880641428587376, 'context_recall': 1.0, 'llama_correctness': 5.0}",,,

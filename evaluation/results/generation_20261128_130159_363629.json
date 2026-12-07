@@ -1,0 +1,231 @@
+{
+  "metadata": {
+    "command": "python evaluation/run_generation_eval.py --mode auto --judge gemini",
+    "run_at_utc": "2026-11-28T06:01:59.363629+00:00",
+    "python": "3.11.9",
+    "ragas": "0.2.15",
+    "llama-index-core": "0.12.52",
+    "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+    "seed_catalog_hash": "aedc5e3df57cd58a551045c3f55a5485df8cf3b5f3b507bf0b9627ff0c5018ff",
+    "sample_count": 5,
+    "retrieved_contexts_definition": "Product, stock, size, outfit, order or policy tool rows/results and RAG chunks that were actually provided/used for the answer. No phone, address, email, or full customer name is included.",
+    "judge": "gemini",
+    "judge_model": "gemini-3.5-flash-lite",
+    "metrics": "see judge_scores; metric failures retained by type only",
+    "random_seed": 0,
+    "rpm": 5,
+    "estimate": {
+      "logical_judge_evaluations": 20,
+      "bounded_evaluations": 20,
+      "estimated_input_tokens": 3689,
+      "estimated_output_tokens": 2560,
+      "estimation": "Approximation at one request/metric/sample; metric internals may make multiple provider calls.",
+      "logical_generation_steps": 10,
+      "judge_initialization_requests": 1,
+      "logical_provider_step_floor": 31,
+      "actual_call_cap": 75,
+      "uncapped_demand_estimate": {
+        "provider_attempts_assumed": 31,
+        "estimated_input_tokens": 5544,
+        "estimated_output_tokens": 4480
+      },
+      "capped_demand_estimate": {
+        "provider_attempts_assumed": 31,
+        "estimated_input_tokens": 5544,
+        "estimated_output_tokens": 4480
+      },
+      "forecast_missing_by_sample": {},
+      "estimate_limit": "Lập lịch giả định một request mỗi bước. Embedding, metric nhiều bước và retry có thể cần nhiều lượt hơn."
+    },
+    "average_tokens": {
+      "input": 88.8,
+      "output": 36.4
+    },
+    "stop_reason": null,
+    "provider_usage": {
+      "actual_provider_calls": 47,
+      "retry_count": 0,
+      "calls_by_surface": {
+        "gemini_sdk": 10,
+        "gemini_gapic": 37
+      },
+      "actual_tokens": {
+        "input": 20614,
+        "output": 2885
+      },
+      "responses_with_token_usage": {
+        "input": 33,
+        "output": 33
+      },
+      "elapsed_seconds": 572.829
+    },
+    "missing_by_sample": {
+      "product_search-01": [
+        "faithfulness",
+        "response_relevancy",
+        "context_recall",
+        "llama_correctness"
+      ]
+    },
+    "caveat": "SDK attempts include failed requests. Token totals include only usage supplied by the provider; null means unavailable."
+  },
+  "records": [
+    {
+      "id": "product_search-01",
+      "group": "product_search",
+      "question": "Tìm áo cotton phong cách công sở dưới 500000 đồng",
+      "reference_answer": "Mẫu phù hợp trong dữ liệu seed: Áo Sơ Mi Nam Oxford Đen, giá 379,000 VNĐ.",
+      "expected_behavior": "answer",
+      "mode": "auto",
+      "judge_model": "gemini-3.5-flash-lite",
+      "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+      "generation_done": true,
+      "response": "Xin lỗi, Gemini hiện không khả dụng nên đây là câu trả lời dự phòng theo dữ liệu cửa hàng: Mình gợi ý 3 mẫu này cho bạn.",
+      "retrieved_contexts": [
+        "{'product_name': 'Áo Sơ Mi Nữ Công Sở', 'similarity_score': 0.4444, 'snippet': 'Sản phẩm: Áo Sơ Mi Nữ Công Sở.\\nDanh mục: Áo Nữ.\\nGiá bán: 329,000 VNĐ.\\nChất liệu: Cotton Oxford.\\nPhong cách: Văn phòng, sự kiện.\\nBảng size: S: 1m50-1m58 (44-50kg) | M: 1m56-1m64 (51...'}",
+        "{'product_name': 'Áo Polo Nữ Thanh Lịch', 'similarity_score': 0.3512, 'snippet': 'Sản phẩm: Áo Polo Nữ Thanh Lịch.\\nDanh mục: Áo Nữ.\\nGiá bán: 269,000 VNĐ.\\nChất liệu: Cotton Pique.\\nPhong cách: Đi làm, dạo phố.\\nBảng size: S: 1m50-1m58 (44-50kg) | M: 1m56-1m64 (51-5...'}",
+        "{'product_name': 'Áo Sơ Mi Nam Linen', 'similarity_score': 0.2847, 'snippet': 'Sản phẩm: Áo Sơ Mi Nam Linen.\\nDanh mục: Áo Nam.\\nGiá bán: 399,000 VNĐ.\\nChất liệu: Linen pha cotton.\\nPhong cách: Đi làm, du lịch.\\nBảng size: S: 1m58-1m66 (50-57kg) | M: 1m65-1m73 (58...'}"
+      ],
+      "prompt_tokens_est": 215,
+      "completion_tokens_est": 30,
+      "degraded": false,
+      "error": true,
+      "judge_scores": {},
+      "configuration": "B_auto_agentic",
+      "judge_status": "error",
+      "judge_error_type": "OutputParserException",
+      "latency_ms": 49434.04
+    },
+    {
+      "id": "inventory-01",
+      "group": "inventory",
+      "question": "SKU DEMO-AO-NAM-01-S: còn tồn kho không?",
+      "reference_answer": "SKU DEMO-AO-NAM-01-S: màu Đen, size S, tồn 13 chiếc.",
+      "expected_behavior": "answer",
+      "mode": "auto",
+      "judge_model": "gemini-3.5-flash-lite",
+      "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+      "generation_done": true,
+      "response": "Xin lỗi, Gemini hiện không khả dụng nên đây là câu trả lời dự phòng theo dữ liệu cửa hàng: Còn 13 chiếc màu Đen, size S nhé!",
+      "retrieved_contexts": [],
+      "prompt_tokens_est": 10,
+      "completion_tokens_est": 31,
+      "degraded": false,
+      "error": false,
+      "judge_scores": {
+        "faithfulness": 0.0,
+        "response_relevancy": 0.8738378955312402,
+        "context_recall": 0.0,
+        "llama_correctness": 4.5
+      },
+      "configuration": "B_auto_agentic",
+      "judge_status": "done",
+      "latency_ms": 143226.57
+    },
+    {
+      "id": "size_advice-01",
+      "group": "size_advice",
+      "question": "Áo Sơ Mi Nam Oxford Đen: cao 1m68 nặng 63kg nên mặc size nào?",
+      "reference_answer": "Tra size của Áo Sơ Mi Nam Oxford Đen theo bảng size đã lưu trong catalog: S: 1m58-1m66 (50-57kg) | M: 1m65-1m73 (58-66kg) | L: 1m72-1m80 (67-75kg) | XL: 1m78-1m86 (76-85kg).",
+      "expected_behavior": "answer",
+      "mode": "auto",
+      "judge_model": "gemini-3.5-flash-lite",
+      "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+      "generation_done": true,
+      "response": "Xin lỗi, Gemini hiện không khả dụng nên đây là câu trả lời dự phòng theo dữ liệu cửa hàng: Theo bảng size của Áo Sơ Mi Nam Oxford Đen, size khớp số đo là M. Size phù hợp còn hàng với màu đen: M.",
+      "retrieved_contexts": [
+        "[\n  {\n    \"name\": \"db_recommend_size\",\n    \"args\": {\n      \"height_cm\": 168.0,\n      \"weight_kg\": 63.0,\n      \"color\": \"đen\",\n      \"product_name\": \"Áo Sơ Mi Nam Oxford Đen\"\n    },\n    \"result\": {\n      \"status\": \"OK\",\n      \"recommended_size\": \"M\",\n      \"matching_sizes\": [\n        \"M\"\n      ],\n      \"sizes_in_stock\": [\n        \"M\"\n      ],\n      \"note\": \"Theo bảng size của Áo Sơ Mi Nam Oxford Đen, size khớp số đo là M. Size phù hợp còn hàng với màu đen: M.\"\n    }\n  }\n]"
+      ],
+      "prompt_tokens_est": 134,
+      "completion_tokens_est": 48,
+      "degraded": false,
+      "error": false,
+      "judge_scores": {
+        "faithfulness": 0.6666666666666666,
+        "response_relevancy": 0.9298666652615385,
+        "context_recall": 0.0,
+        "llama_correctness": 5.0
+      },
+      "configuration": "B_auto_agentic",
+      "judge_status": "done",
+      "latency_ms": 120520.47
+    },
+    {
+      "id": "outfit-01",
+      "group": "outfit",
+      "question": "Phối đồ với Áo Sơ Mi Nam Oxford Đen",
+      "reference_answer": "Cần chọn một sản phẩm khác loại còn hàng để phối cùng Áo Sơ Mi Nam Oxford Đen; đối chiếu phong cách trong catalog.",
+      "expected_behavior": "answer",
+      "mode": "auto",
+      "judge_model": "gemini-3.5-flash-lite",
+      "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+      "generation_done": true,
+      "response": "Xin lỗi, Gemini hiện không khả dụng nên đây là câu trả lời dự phòng theo dữ liệu cửa hàng: Mình chưa tìm được món phối cùng đang còn hàng.",
+      "retrieved_contexts": [
+        "[\n  {\n    \"name\": \"db_suggest_outfit\",\n    \"args\": {\n      \"product_name\": \"Áo Sơ Mi Nam Oxford Đen\",\n      \"companion_request\": \"ao so mi nam oxford den\"\n    },\n    \"result\": {\n      \"found\": false,\n      \"base_product\": \"Áo Sơ Mi Nam Oxford Đen\",\n      \"products\": []\n    }\n  }\n]"
+      ],
+      "prompt_tokens_est": 79,
+      "completion_tokens_est": 34,
+      "degraded": false,
+      "error": false,
+      "judge_scores": {
+        "faithfulness": 0.3333333333333333,
+        "response_relevancy": 0.0,
+        "context_recall": 0.0,
+        "llama_correctness": 1.0
+      },
+      "configuration": "B_auto_agentic",
+      "judge_status": "done",
+      "latency_ms": 119455.96
+    },
+    {
+      "id": "store_policy-01",
+      "group": "store_policy",
+      "question": "Chính sách đổi trả thế nào?",
+      "reference_answer": "AURA hỗ trợ đổi trả trong 7 ngày với sản phẩm còn nguyên tem mác.",
+      "expected_behavior": "answer",
+      "mode": "auto",
+      "judge_model": "gemini-3.5-flash-lite",
+      "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+      "generation_done": true,
+      "response": "Xin lỗi, Gemini hiện không khả dụng nên đây là câu trả lời dự phòng theo dữ liệu cửa hàng: AURA hỗ trợ đổi trả trong 7 ngày với sản phẩm còn nguyên tem mác.",
+      "retrieved_contexts": [],
+      "prompt_tokens_est": 6,
+      "completion_tokens_est": 39,
+      "degraded": false,
+      "error": false,
+      "judge_scores": {
+        "faithfulness": 0.0,
+        "response_relevancy": 0.8880641428587376,
+        "context_recall": 0.0,
+        "llama_correctness": 3.0
+      },
+      "configuration": "B_auto_agentic",
+      "judge_status": "done",
+      "latency_ms": 125944.67
+    }
+  ],
+  "judge_score_summary": {
+    "faithfulness": {
+      "N": 4,
+      "mean": 0.25,
+      "sample_stddev": 0.3191423692521127
+    },
+    "response_relevancy": {
+      "N": 4,
+      "mean": 0.6729421759128791,
+      "sample_stddev": 0.44925787552847046
+    },
+    "context_recall": {
+      "N": 4,
+      "mean": 0.0,
+      "sample_stddev": 0.0
+    },
+    "llama_correctness": {
+      "N": 4,
+      "mean": 3.375,
+      "sample_stddev": 1.796988221070652
+    }
+  },
+  "behavior_metrics": "CHƯA ĐO: reviewed expectations and ownership-isolation test data are required"
+}

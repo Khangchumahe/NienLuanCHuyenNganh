@@ -66,6 +66,6 @@ def test_generation_eval_dry_run_reports_stratified_sample_without_judge(tmp_pat
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert report['samples'] == 7
-    assert report['logical_judge_evaluations'] == 63
+    assert report['logical_judge_evaluations'] == 28
     assert report['bounded_evaluations'] == 9
     assert report['judge'] == 'gemini'

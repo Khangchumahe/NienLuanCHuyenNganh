@@ -1,0 +1,10 @@
+{
+  "N": 142,
+  "source_sha256": "c9d1aff528d478f68b4b8bd0db13b2b22392fafae23d5e3f91d360c6709ead38",
+  "sha256": "62cd3553d0c68c76cef6c4fa25202ae8b6b33992bcfda18e69be2d794c42d91d",
+  "reviewed_by": null,
+  "budget": "under <; cap <=; about ±15% inclusive; explicit suffix cap wins",
+  "subtype": "independent name tokens; ambiguous meanings are undecided",
+  "material": "broad: contains each requested fiber; strict single fiber: no pha; exact_material opts in",
+  "stock": "same color/size variant; terms still out of stock use 0; low stock uses stated quantity"
+}

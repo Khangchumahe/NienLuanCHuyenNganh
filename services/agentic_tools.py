@@ -54,7 +54,10 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
                 limit: int, in_stock_only: bool,
                 gender_hint: Optional[str] = None,
                 cat_hint: Optional[str] = None, size: str = "", color: str = "",
-                full_results: bool = False, fabrics=(), occasion: str = "") -> List[Dict[str, Any]]:
+                full_results: bool = False, fabrics=(), occasion: str = "",
+                hard_match: bool = False, min_price=None, exclusive_price=False,
+                product_type="", gender_only=False, stock_bounds=None,
+                exact_material=False) -> List[Dict[str, Any]]:
     params: List[Any] = []
     term_groups = [
         [fold(term) for term in group if fold(term)]
@@ -116,6 +119,9 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
         sql += " AND c.name NOT LIKE '%Nữ%'"
     elif gender_hint == "nữ":
         sql += " AND c.name NOT LIKE '%Nam%'"
+    if gender_only and gender_hint:
+        sql += " AND instr(fold_vn(c.name), ?) > 0"
+        params.append(fold(gender_hint))
 
     # 2. Ràng buộc danh mục (áo, quần, đầm)
     if cat_hint == "sơ mi":
@@ -133,18 +139,26 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
         sql += " AND fold_vn(c.name) LIKE ?"
         params.append(f"%{fold(category)}%")
     if max_price and max_price > 0:
-        sql += " AND COALESCE(p.discount_price, p.price) <= ?"
+        sql += " AND COALESCE(p.discount_price, p.price) " + ("< ?" if exclusive_price else "<= ?")
         params.append(max_price)
+    if min_price is not None:
+        sql += " AND COALESCE(p.discount_price, p.price) >= ?"
+        params.append(min_price)
+    if product_type:
+        sql += " AND catalog_subtype(p.name) = ?"
+        params.append(product_type)
     for fabric in fabrics:
         sql += " AND has_fabric(p.material, ?)"
         params.append(fabric)
+    if exact_material and len(fabrics) == 1:
+        sql += " AND instr(' ' || fold_vn(p.material) || ' ', ' pha ') = 0"
     occasion_terms = _occasion_terms(occasion)
     if occasion_terms:
         sql += " AND (" + " OR ".join(
             "instr(fold_vn(p.style), ?) > 0" for _ in occasion_terms
         ) + ")"
         params.extend(occasion_terms)
-    if size or color:
+    if size or color or stock_bounds:
         sql += " AND EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = p.id"
         if in_stock_only:
             sql += " AND v.stock_quantity > 0"
@@ -154,11 +168,14 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
         if color:
             sql += " AND instr(fold_vn(v.color), ?) > 0"
             params.append(fold(color))
+        if stock_bounds:
+            sql += " AND v.stock_quantity BETWEEN ? AND ?"
+            params.extend(stock_bounds)
         sql += ")"
 
     sql += " GROUP BY p.id"
     having = []
-    if term_groups:
+    if term_groups and not hard_match:
         having.append("relevance > 0")
     if in_stock_only:
         having.append("total_stock > 0")
@@ -173,6 +190,8 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
             r["relevance"] = round(min(1.0, raw_score / len(term_groups)), 4)
         else:
             r["relevance"] = 1.0 if category else 0.0
+        if hard_match:
+            r["relevance"] = max(r["relevance"], PRODUCT_MATCH_THRESHOLD)
         r.pop("rank_score", None)
         if "name" not in r:
             continue
@@ -216,11 +235,14 @@ def _run_search(conn, category: str, terms: List[Any], max_price: float,
 
 
 # ---------------------------------------------------------------- TOOLS
-def db_search_products(category: str = "", keyword: str = "", max_price: float = 0.0,
+def _db_search_products_core(category: str = "", keyword: str = "", max_price: float = 0.0,
                        limit: int = 4, in_stock_only: bool = True, size: str = "",
                        color: str = "", height_cm: Optional[float] = None,
                        weight_kg: Optional[float] = None, material: str = "",
-                       occasion: str = "") -> Dict[str, Any]:
+                       occasion: str = "", _result_cap: int = 5,
+                       _full_results: bool = False, _rules: bool = False,
+                       min_price=None, exclusive_price=False, product_type="", stock_bounds=None,
+                       exact_material=False) -> Dict[str, Any]:
     """Tìm sản phẩm thời trang. category: loại đồ (vd 'áo nam', 'quần nam', 'đầm nữ', 'áo khoác').
     keyword: phong cách / dịp / chất liệu (vd 'thể thao', 'công sở', 'linen'). occasion: dịp mặc phải khớp style trong catalog.
     max_price: giá tối đa VNĐ (0 = không giới hạn).
@@ -228,13 +250,17 @@ def db_search_products(category: str = "", keyword: str = "", max_price: float =
     Trả về OK, CLARIFY, NO_MATCH hoặc OUT_OF_STOCK theo dữ liệu."""
     conn = get_db_connection()
     try:
+        from services.rag_rules import catalog_subtype
+        conn.create_function('catalog_subtype', 1, catalog_subtype)
         conn.execute("BEGIN")
         combined_text = f"{category} {keyword}".strip()
         gender_hint = _detect_gender(combined_text)
         cat_hint = _detect_category_hint(combined_text)
 
         term_groups = _expand_term_groups(keyword)
-        if not term_groups and not category:
+        fabrics = requested_fabrics(material or keyword)
+        hard_match = _rules and bool(category or fabrics or size or color)
+        if not term_groups and not category and not hard_match:
             return {
                 "status": "CLARIFY",
                 "found": False,
@@ -245,13 +271,15 @@ def db_search_products(category: str = "", keyword: str = "", max_price: float =
             }
 
         has_measurements = height_cm is not None or weight_kg is not None
-        search_options = {}
+        search_options = {"full_results": _full_results, "hard_match": hard_match,
+                          "min_price": min_price, "exclusive_price": exclusive_price,
+                          "product_type": product_type, "gender_only": _rules,
+                          "stock_bounds": stock_bounds, "exact_material": exact_material}
         if size or color or has_measurements:
-            search_options = {"size": size, "color": color, "full_results": has_measurements}
-        fabrics = requested_fabrics(material or keyword)
+            search_options.update(size=size, color=color, full_results=_full_results or has_measurements)
         if fabrics:
             search_options["fabrics"] = fabrics
-        specificity = 1.0 if category or cat_hint or len(term_groups) > 1 else 0.5
+        specificity = 1.0 if hard_match or category or cat_hint or len(term_groups) > 1 else 0.5
         variants_by_product = defaultdict(list)
         if has_measurements:
             for variant in conn.execute("""
@@ -292,14 +320,14 @@ def db_search_products(category: str = "", keyword: str = "", max_price: float =
         matches = [
             row for row in rows
             if row["relevance"] >= PRODUCT_MATCH_THRESHOLD
-        ][:min(max(int(limit or 3), 1), 5)]
+        ][:min(max(int(limit or 3), 1), max(1, min(int(_result_cap), 150)))]
 
         if not matches and occasion:
             nearest_rows = search(in_stock_only, occasion_filter="")
             nearest_matches = [
                 row for row in nearest_rows
                 if row["relevance"] >= PRODUCT_MATCH_THRESHOLD
-            ][:min(max(int(limit or 3), 1), 5)]
+            ][:min(max(int(limit or 3), 1), max(1, min(int(_result_cap), 150)))]
             if nearest_matches:
                 return {
                     "status": "NEAR_MATCH", "found": True,
@@ -342,6 +370,53 @@ def db_search_products(category: str = "", keyword: str = "", max_price: float =
         }
     finally:
         conn.close()
+
+
+def db_search_products(category: str = "", keyword: str = "", max_price: float = 0.0,
+                       limit: int = 4, in_stock_only: bool = True, size: str = "",
+                       color: str = "", height_cm: Optional[float] = None,
+                       weight_kg: Optional[float] = None, material: str = "",
+                       occasion: str = "", min_price: Optional[float] = None,
+                       exclusive_price: bool = False) -> Dict[str, Any]:
+    """Tool public; giữ giới hạn đầu ra nhỏ cho hội thoại với LLM."""
+    return _db_search_products_core(
+        category=category, keyword=keyword, max_price=max_price, limit=limit,
+        in_stock_only=in_stock_only, size=size, color=color,
+        height_cm=height_cm, weight_kg=weight_kg, material=material,
+        occasion=occasion, _result_cap=5, min_price=min_price, exclusive_price=exclusive_price,
+    )
+
+
+def db_search_products_from_rules(question: str, limit: int = 5) -> Dict[str, Any]:
+    """Run raw Vietnamese text through deterministic rules, then catalog SQL."""
+    from services.rag_rules import catalog_query, catalog_subtype, detect_category_hint, query_constraints, requested_stock_bounds
+    constraints = query_constraints(question)
+    if re.search(r'\b(?:phoi cung|tu van phoi do)\b', fold(question)):
+        return {'status':'CLARIFY','found':False,'products':[],
+                'instruction':'Bạn cho mình biết tên mẫu cần phối nhé.'}
+    category = detect_category_hint(question) or ""
+    fabrics = requested_fabrics(question)
+    stock_min, stock_max = requested_stock_bounds(question)
+    subtype = catalog_subtype(question)
+    return _db_search_products_core(
+        category=category,
+        keyword=catalog_query(question).strip(),
+        max_price=constraints["price_upper"] or 0,
+        min_price=constraints["price_lower"],
+        exclusive_price=constraints["price_upper_exclusive"],
+        product_type=subtype if subtype != 'ao_khoac' else '',
+        exact_material=bool(re.search(r'\bnguyen chat\b|\b100\s*%', fold(question))),
+        limit=max(1, min(int(limit or 5), 150)),
+        in_stock_only=stock_min > 0,
+        stock_bounds=(stock_min, stock_max) if stock_max is not None else None,
+        size=constraints["size"],
+        color=constraints["color"],
+        material=" ".join(fabrics),
+        occasion="",
+        _full_results=True,
+        _result_cap=150,
+        _rules=True,
+    )
 
 
 def _find_public_product(conn, product_name):
@@ -481,7 +556,19 @@ def db_recommend_size(height_cm: float, weight_kg: float, gender: str = "",
     }
 
 
-def db_suggest_outfit(product_name: str, limit: int = 3) -> Dict[str, Any]:
+def outfit_request_tail(question):
+    """Return the requested companion text, excluding the base product name."""
+    parts = re.split(r'\b(?:phoi|mac cung|voi|mix)\b', fold(question).strip(), maxsplit=2)
+    return parts[-1].strip() if len(parts) > 1 and (parts[0].strip() or len(parts) == 3) else ''
+
+
+def outfit_family(category):
+    name = fold(category)
+    return next((family for term, family in (('khoac', 'outerwear'), ('quan', 'bottom'),
+                ('dam', 'dress'), ('vay', 'dress'), ('ao', 'top')) if term in name), '')
+
+
+def db_suggest_outfit(product_name: str, limit: int = 3, companion_request: str = "") -> Dict[str, Any]:
     """Gợi ý các món phối cùng (khác loại, cùng phong cách, còn hàng) với một sản phẩm đã chọn để bán kèm."""
     conn = get_db_connection()
     try:
@@ -490,7 +577,39 @@ def db_suggest_outfit(product_name: str, limit: int = 3) -> Dict[str, Any]:
         if not base:
             return {"found": False, "products": [], "message": "Bạn cho mình tên đầy đủ của mẫu cần phối nhé."}
 
-        def fetch(same_style: bool):
+        from services.rag_rules import catalog_subtype
+        conn.create_function('outfit_family', 1, outfit_family)
+        conn.create_function('catalog_subtype', 1, catalog_subtype)
+        base_category = conn.execute('SELECT name FROM categories WHERE id=?', (base['category_id'],)).fetchone()[0]
+        request = fold(companion_request)
+        compatible = {'outerwear': ('top', 'bottom'), 'top': ('bottom', 'dress'),
+                      'bottom': ('top',), 'dress': ('outerwear',)}.get(outfit_family(base_category), ())
+        targets = set()
+        if re.search(r'\bao khoac\b', request):
+            targets.add('outerwear')
+        if re.search(r'\b(?:ao(?! khoac)|so mi|blouse)\b', request):
+            targets.add('top')
+        if re.search(r'\bquan\b', request):
+            targets.add('bottom')
+        if re.search(r'\b(?:vay|dam)\b', request):
+            targets.add('dress')
+        targets = sorted(targets or compatible)
+        if not targets:
+            return {'found': False, 'products': [], 'base_product': base['name']}
+        subtype = catalog_subtype(request) if len(targets) == 1 else ''
+        same_style = bool(re.search(r'\bcung phong cach\b', request))
+        # Soft occasion preferences affect rank only. Read them from the
+        # requested companion text, never from the base product's name.
+        style_cues = {
+            'hang ngay': ('hang ngay', 'thuong ngay'),
+            'di lam': ('cong so', 'van phong'), 'cong so': ('cong so', 'van phong'),
+            'di choi': ('di choi', 'dao pho'), 'dao pho': ('dao pho', 'di choi'),
+            'di bien': ('di bien', 'du lich'), 'du tiec': ('tiec', 'su kien'),
+        }
+        style_terms = tuple(dict.fromkeys(term for cue, terms in style_cues.items()
+                                         if cue in request for term in terms))
+
+        def fetch():
             sql = """
                 SELECT p.id, p.name, c.name AS category, p.price, p.discount_price, p.style, p.image_url,
                        COALESCE(SUM(pv.stock_quantity), 0) AS total_stock
@@ -500,6 +619,11 @@ def db_suggest_outfit(product_name: str, limit: int = 3) -> Dict[str, Any]:
                 WHERE p.is_published = 1 AND p.category_id != ?
             """
             params: List[Any] = [base["category_id"]]
+            sql += f" AND outfit_family(c.name) IN ({','.join('?' for _ in targets)})"
+            params.extend(targets)
+            if subtype and subtype != 'ao_khoac':
+                sql += " AND catalog_subtype(p.name) = ?"
+                params.append(subtype)
             gender = _detect_gender(base["name"])
             if gender:
                 sql += " AND instr(fold_vn(c.name), ?) = 0"
@@ -507,11 +631,16 @@ def db_suggest_outfit(product_name: str, limit: int = 3) -> Dict[str, Any]:
             if same_style and base["style"]:
                 sql += " AND p.style = ?"
                 params.append(base["style"])
-            sql += " GROUP BY p.id HAVING total_stock > 0 ORDER BY p.id ASC LIMIT ?"
+            sql += " GROUP BY p.id HAVING total_stock > 0 ORDER BY "
+            if style_terms:
+                sql += "(" + " OR ".join("instr(fold_vn(p.style), ?) > 0" for _ in style_terms) + ") DESC, "
+                params.extend(style_terms)
+            sql += "(p.style = ?) DESC, total_stock DESC, p.id ASC LIMIT ?"
+            params.append(base['style'])
             params.append(max(1, min(int(limit or 3), 5)))
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
-        rows = fetch(True) or fetch(False)
+        rows = fetch()
         return {"found": bool(rows), "base_product": base["name"], "products": rows}
     finally:
         conn.close()

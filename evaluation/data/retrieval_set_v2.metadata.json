@@ -1,0 +1,59 @@
+{
+  "generated_by": "Codex",
+  "reviewed": false,
+  "sample_count": 120,
+  "seed_catalog_hash": "24ee9834c945a7e8afe98924c529c4e2400bb67f3f82aa64a6df31c9e1492a53",
+  "retrieval_set_sha256": "c9d1aff528d478f68b4b8bd0db13b2b22392fafae23d5e3f91d360c6709ead38",
+  "random_seed": 0,
+  "label_origin": "Fixed, manually authored labels in build_retrieval_set_v2.py; SQL only derives relevant_ids and does not use system extraction.",
+  "availability_scope": "published products with at least one in-stock variant; default rules retriever is in-stock only.",
+  "fields": [
+    "category",
+    "budget",
+    "color",
+    "size",
+    "material",
+    "in_stock",
+    "style",
+    "soft_intent"
+  ],
+  "outfit_complement_rules": {
+    "shirt": [
+      "pants",
+      "skirts"
+    ],
+    "pants": [
+      "shirts"
+    ],
+    "jacket": [
+      "shirts",
+      "pants"
+    ],
+    "dress": [
+      "jackets"
+    ],
+    "different_category_only": true,
+    "available_only": true,
+    "style_constraint": "Exact products.style match only for records with a non-null labels.style; otherwise style is soft intent."
+  },
+  "soft_intent_terms": [
+    "đi làm",
+    "công sở",
+    "đi chơi",
+    "dạo phố",
+    "dự tiệc",
+    "đi biển",
+    "hằng ngày",
+    "mỗi ngày",
+    "thường ngày",
+    "phong cách",
+    "đi họp",
+    "nhẹ",
+    "casual",
+    "basic",
+    "thanh lịch",
+    "thể thao",
+    "đi chơi xa"
+  ],
+  "soft_intent_rule": "Occasion/style phrases are flagged soft_intent and excluded from hard retrieval relevance unless labels.style is explicitly populated."
+}

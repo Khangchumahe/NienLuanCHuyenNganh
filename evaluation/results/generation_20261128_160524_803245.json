@@ -1,0 +1,120 @@
+{
+  "metadata": {
+    "command": "python evaluation/run_generation_eval.py --mode auto --judge gemini",
+    "run_at_utc": "2026-11-28T09:05:24.803245+00:00",
+    "python": "3.11.9",
+    "ragas": "0.2.15",
+    "llama-index-core": "0.12.52",
+    "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+    "seed_catalog_hash": "aedc5e3df57cd58a551045c3f55a5485df8cf3b5f3b507bf0b9627ff0c5018ff",
+    "sample_count": 1,
+    "retrieved_contexts_definition": "Product, stock, size, outfit, order or policy tool rows/results and RAG chunks that were actually provided/used for the answer. No phone, address, email, or full customer name is included.",
+    "judge": "gemini",
+    "judge_model": "gemini-3.5-flash-lite",
+    "metrics": "DỪNG VÌ HẠN MỨC",
+    "random_seed": 0,
+    "rpm": 5,
+    "estimate": {
+      "logical_judge_evaluations": 4,
+      "bounded_evaluations": 4,
+      "estimated_input_tokens": 722,
+      "estimated_output_tokens": 512,
+      "estimation": "Approximation at one request/metric/sample; metric internals may make multiple provider calls.",
+      "logical_generation_steps": 2,
+      "judge_initialization_requests": 1,
+      "logical_provider_step_floor": 7,
+      "actual_call_cap": 15,
+      "uncapped_demand_estimate": {
+        "provider_attempts_assumed": 7,
+        "estimated_input_tokens": 1086,
+        "estimated_output_tokens": 896
+      },
+      "capped_demand_estimate": {
+        "provider_attempts_assumed": 7,
+        "estimated_input_tokens": 1086,
+        "estimated_output_tokens": 896
+      },
+      "forecast_missing_by_sample": {},
+      "estimate_limit": "Lập lịch giả định một request mỗi bước. Embedding, metric nhiều bước và retry có thể cần nhiều lượt hơn."
+    },
+    "average_tokens": {
+      "input": 215.0,
+      "output": 30.0
+    },
+    "stop_reason": "Dừng vì --require-llm: mẫu không nhận được câu trả lời do LLM tạo (product_search-01).",
+    "answer_sources": {
+      "generated_samples": 1,
+      "llm_answers": 0,
+      "rules_fallback_answers": 1,
+      "rules_answers": 0,
+      "llm_fraction": 0.0,
+      "rules_fallback_fraction": 1.0
+    },
+    "selected_sample_count": 1,
+    "require_llm": true,
+    "generation_signature": "b5f958ceb3c8652612e2216eac3998b8501c07fc38a187004cc6f3882c091bcf",
+    "processed_sample_count": 1,
+    "average_sample_time_ms": 481.22,
+    "provider_usage": {
+      "actual_provider_calls": 1,
+      "retry_count": 0,
+      "calls_by_surface": {
+        "gemini_sdk": 1
+      },
+      "actual_tokens": {
+        "input": null,
+        "output": null
+      },
+      "responses_with_token_usage": {
+        "input": 0,
+        "output": 0
+      },
+      "elapsed_seconds": 3.797
+    },
+    "missing_by_sample": {
+      "product_search-01": [
+        "faithfulness",
+        "response_relevancy",
+        "context_recall",
+        "llama_correctness"
+      ]
+    },
+    "caveat": "SDK attempts include failed requests. Token totals include only usage supplied by the provider; null means unavailable."
+  },
+  "records": [
+    {
+      "id": "product_search-01",
+      "group": "product_search",
+      "question": "Tìm áo cotton phong cách công sở dưới 500000 đồng",
+      "reference_answer": "Mẫu phù hợp trong dữ liệu seed: Áo Sơ Mi Nam Oxford Đen, giá 379,000 VNĐ.",
+      "expected_behavior": "answer",
+      "mode": "auto",
+      "judge_model": "gemini-3.5-flash-lite",
+      "golden_set_sha256": "93aa129c1a8219ea3b6b54b5a90cdcc0e5e574b084a4587a164c0fe51d5b186a",
+      "generation_done": true,
+      "response": "Xin lỗi, Gemini hiện không khả dụng nên đây là câu trả lời dự phòng theo dữ liệu cửa hàng: Mình gợi ý 3 mẫu này cho bạn.",
+      "retrieved_contexts": [
+        "{'product_name': 'Áo Sơ Mi Nữ Công Sở', 'similarity_score': 0.4444, 'snippet': 'Sản phẩm: Áo Sơ Mi Nữ Công Sở.\\nDanh mục: Áo Nữ.\\nGiá bán: 329,000 VNĐ.\\nChất liệu: Cotton Oxford.\\nPhong cách: Văn phòng, sự kiện.\\nBảng size: S: 1m50-1m58 (44-50kg) | M: 1m56-1m64 (51...'}",
+        "{'product_name': 'Áo Polo Nữ Thanh Lịch', 'similarity_score': 0.3512, 'snippet': 'Sản phẩm: Áo Polo Nữ Thanh Lịch.\\nDanh mục: Áo Nữ.\\nGiá bán: 269,000 VNĐ.\\nChất liệu: Cotton Pique.\\nPhong cách: Đi làm, dạo phố.\\nBảng size: S: 1m50-1m58 (44-50kg) | M: 1m56-1m64 (51-5...'}",
+        "{'product_name': 'Áo Sơ Mi Nam Linen', 'similarity_score': 0.2847, 'snippet': 'Sản phẩm: Áo Sơ Mi Nam Linen.\\nDanh mục: Áo Nam.\\nGiá bán: 399,000 VNĐ.\\nChất liệu: Linen pha cotton.\\nPhong cách: Đi làm, du lịch.\\nBảng size: S: 1m58-1m66 (50-57kg) | M: 1m65-1m73 (58...'}"
+      ],
+      "generation_signature": "b5f958ceb3c8652612e2216eac3998b8501c07fc38a187004cc6f3882c091bcf",
+      "prompt_tokens_est": 215,
+      "completion_tokens_est": 30,
+      "degraded": true,
+      "error": false,
+      "judge_scores": {},
+      "answer_source": "rules_fallback",
+      "llm_attempted": true,
+      "llm_failed": true,
+      "gemini_status": "error",
+      "gemini_http_status": 400,
+      "configuration": "B_auto_agentic",
+      "judge_status": "stopped_require_llm",
+      "latency_ms": 481.22
+    }
+  ],
+  "judge_score_source": "llm",
+  "judge_score_summary": {},
+  "behavior_metrics": "CHƯA ĐO: reviewed expectations and ownership-isolation test data are required"
+}

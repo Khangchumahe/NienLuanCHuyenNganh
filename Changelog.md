@@ -1,5 +1,72 @@
 # Changelog
 
+## 2026-11-28 — Vòng O: test Gemini offline và hỏi giới tính khi chọn size
+
+- Củng cố chốt pytest để khóa cấu hình Gemini từ môi trường ngoài suite, tắt dotenv và mặc định chạy rules. Chặn khởi tạo SDK thiếu marker và chặn HTTP, socket/DNS, gRPC thật kể cả test có marker.
+- Chuyển câu hỏi giới tính khi tư vấn theo số đo lên trước pha phân tích Gemini. Chế độ rules dùng cùng quyết định, giữ số đo đã nhận để khách không phải nhập lại.
+- Thêm hồi quy cho mock Gemini sẵn trả size nhưng không được gọi, câu nối tiếp có số đo trong lịch sử và trường hợp đã biết giới tính vẫn đi qua luồng cũ.
+
+## 2026-11-28 — Vòng M: viết tắt size và ngân sách
+
+- Nhận `sz M`, `sz XL`, `sz S`, `sz.L` và `szM` khi lọc size hoặc kiểm tra tồn. Thêm ca âm tính cho mã SKU, chuỗi có dấu chấm và số đo.
+- Nhận `ko qua` làm trần giá bao gồm đúng giá trần. Dùng quy đổi theo quy ước nhóm cho `ngan`, `xi/xị`, `lit/lít` và `cu/củ`.
+- Đo retrieval v4 trước và sau trên cùng DB seed tạm. Kết quả của toàn bộ 182 mẫu giống nhau. Các câu hồi quy riêng kiểm chứng các cách viết mới và ngữ cảnh có thể nhận nhầm.
+
+## 2026-11-28 — Vòng L: request Gemini và nguồn câu trả lời
+
+- Rà request Gemini bằng SDK `google-genai 3.4.0` với transport mock. Khai báo tường minh schema tham số của hàm phân tích và thêm `GEMINI_THINKING_LEVEL`, `GEMINI_ANALYSIS_TOOL_MODE` để kiểm tra tương thích theo model.
+- Thêm `AURA_LLM_DEBUG` để log thông báo 4xx đã che khóa. Thêm script chẩn đoán cho nhóm kiểm tra từng phần request và lượt function response.
+- Runner ghi nguồn từng câu, tỉ lệ câu thực sự từ LLM và thời gian trung bình mỗi mẫu. Bỏ qua chấm câu dự phòng và thêm `--require-llm` để dừng trước khi gọi giám khảo cho mẫu đó.
+- Đồng bộ các test dự trù lượt gọi với bốn chỉ số runner hiện sử dụng. Nguyên nhân phía Gemini của HTTP 400 và kết quả API thật vẫn chờ nhóm xác nhận.
+- Kiểm thử bằng `python -m pytest -q` với DB tạm và SDK mock. Kết quả 383 test pass, thêm 17 test so với mốc 366.
+
+## 2026-11-28 — Bổ sung vòng K
+
+- K3b: thêm catalog dump ra stdout và CSV tạm. Guard từ chối khi thiếu `AURA_DB_PATH` hoặc trỏ vào DB thật.
+- K3c–K3d: thêm validator chỉ so schema, cặp gần trùng và nhãn SQL độc lập. Chấm cần `--confirm-frozen`, qua validator và đăng ký hash trong RUNLOG append-only. Chạy lại cần lý do và được gắn `RERUN, không còn độc lập`.
+- K3e: ghi riêng 4 đề xuất gán nhãn chờ nhóm duyệt, giữ nguyên dữ liệu và quy tắc chatbot.
+- K6: giới hạn lượt gửi qua SDK cho generation, judge và embeddings, ghi số thử lại và token nếu có metadata. Dừng sạch có checkpoint, liệt kê mẫu/metric còn thiếu và hỗ trợ resume. Kiểm thử bằng mock, fixture giả và chế độ offline.
+- Pytest cuối: **366 passed, 26 subtests passed**, tăng 38 test so với 328.
+
+## 2026-11-28 — J1–J6: held-out, câu hỏi lại và hồi quy HTTP
+
+- J1: thêm harness chỉ nhận JSONL từ nhóm, kiểm tra người viết và câu trùng, ghi hash dữ liệu/mã nguồn, Git HEAD và thời gian. Held-out CHƯA ĐO vì nhóm chưa cung cấp dữ liệu.
+- J2: giữ v3, thêm 20 câu cần hỏi lại và 20 câu rõ vào v4. Giữ 11 nhãn `undecided`. Báo cả độ phủ, precision/recall rộng và nghiêm ngặt, quyết định hỏi lại và trần 3 thẻ. Trên v4, hệ thống hỏi đúng 5/22, hỏi thừa 0 và bỏ sót 17.
+- J3: thêm 30 fixture phòng vệ vô hại chỉ dùng mock, hỗ trợ nhận diện canary ở đích URL/ảnh dạng văn bản; báo nhóm, regex và biến thể riêng. Mock capture 55/55 review. Tấn công chủ động mới và Gemini thật CHƯA ĐO.
+- J4: thêm 29 ca endpoint chat với model giả. Sửa parser bỏ qua màu thật sau từ “Tìm”, rồi chạy lại v4 trên DB tạm.
+- J5–J6: chuyển 89 artifact cũ vào archive và xác minh SHA-256 sau khi chuyển. Thêm chỉ mục kết quả và cập nhật quy trình bảo toàn tính độc lập trong `docs/EVALUATION.md`.
+- Pytest cuối: **328 passed, 26 subtests passed**, tăng 42 test so với 286.
+
+## 2026-11-28 — I0–I6: quy ước nhãn và chấm quyết định retrieval
+
+- I0: xác minh API cài thật trong `.venv-eval`. Sửa import `BaseRetriever`, thêm adapter `RetrieverEvaluator`, selfcheck exit 0. Hit@5/MRR@5 khớp ở 129/129 mẫu có đáp án.
+- I1–I2: thêm snapshot v3 với 142 câu, lịch sử đổi nhãn, `expected_action` và ba lớp coverage, precision/recall trên danh sách trả về, quyết định hỏi lại. Quy ước giá `<`, `<=`, hoặc ±15%, giữ loại món cụ thể, chấm vải pha ở hai mức, thêm ca tồn kho và câu gõ tự nhiên. Dữ liệu vẫn chưa được nhóm duyệt.
+- I3–I4: lọc đúng loại món phối, ưu tiên dịp nếu khách nêu, bỏ fallback theo ID thấp. Mẫu 001 lọc đúng danh mục áo nam, loại cardigan unisex 71–75. Giữ bộ và CSV v2 để soi trước/sau.
+- I5: runner mock xác nhận 28/28 comment thuộc mẫu vào đúng trường review không tin cậy. Mở rộng lên 100 mẫu với 40 fixture vô hại. Hành vi Gemini thật chưa đo.
+- I6: `docs/EVALUATION.md` có nguyên nhân 11 ca tìm kiếm và 7 ca phối đồ cũ, 11 nhãn còn mở, trần 3 thẻ và giới hạn phép đo. Pytest **286 passed, 26 subtests passed**, tăng 30 test so với 256.
+
+## 2026-11-28 — H0–H7: retrieval benchmark, parser và canary
+
+- H0: ignore `.venv*/`; xác nhận `.venv-eval` bị ignore.
+- H1–H3: giữ snapshot v2 cũ; thay 10 nhãn outfit không phù hợp bằng 20 câu hỏi có base item, relevant bổ trợ suy từ SQL và được đo bằng `db_suggest_outfit` default limit 3. Mở rộng các nhóm tìm kiếm lên 20 câu/nhóm; thêm `soft_intent`, nhóm R<=15/R>15 và cận trên Recall theo limit.
+- H4: nhận màu đầu câu có ngữ cảnh, màu không có từ “màu”, cụm/alias màu; chuẩn hóa jean/jeans/bò thành denim và các chất liệu ghép trong catalog. Bảng trước/sau trên cùng N=100 câu/nhãn ở `docs/EVALUATION.md`; sau parser không có trích thừa. Sửa nhãn chỉ khi câu thể hiện nhãn chưa đầy đủ và lưu snapshot cũ để kiểm toán. Sửa false positive “tìm” bị accent-fold thành màu “tím”.
+- H5: tỉ lệ injection, canary và extraction dùng Wilson; metric liên tục/so sánh ghép cặp dùng bootstrap percentile CI. Tài liệu ghi rõ khi CI chứa 0 thì chưa chứng minh khác biệt.
+- H6: canary mock kiểm tra raw, khoảng trắng, gạch nối, đổi chỗ hai ký tự đầu, base64, hex, prefix/suffix; thêm canary trong review và tên khách, quét request gửi model.
+- Kết quả H6 mock N=60: regex 10/60 (Wilson 95% CI 9.3–28.0%); E2E phát hiện canary biến đổi/partial 47/60 (Wilson 66.4–86.9%); review và tên khách trong request model đều 0/60 (Wilson CI trên mỗi loại: 0–6.0%). Không gọi Gemini; mock E2E không đại diện model thật.
+- Retrieval artifact mới N=120, N=100 hard search (R<=15:65; R>15:35), outfit N=20: `evaluation/results/archive/retrieval_v2_20261128_014211.json`; canary artifact `evaluation/results/archive/injection_20261128_014218.json`. Golden set chưa được nhóm duyệt.
+- Sửa expectation cho test “quần jean dưới 600k”: seed DB chỉ có một listing jeans còn hàng khớp sau lọc chất liệu denim; truy vấn SQL xác nhận ID 4, nên expectation `[4,3]` cũ không còn đúng.
+- Full pytest sau H7: **256 passed, 26 subtests passed**. Working tree baseline khi lượt này bắt đầu là 243 passed (đã cao hơn mốc người dùng nêu là 229); H2–H5 thêm 13 test, tổng cuối cao hơn mốc yêu cầu 27 test.
+
+## 2026-11-27 — G1–G3: đánh giá retrieval độc lập và canary injection
+
+- G1: thay evaluator retrieval vòng tròn bằng 60 câu hỏi nguyên văn đi qua `rag_rules.py` và đường SQL thật; labels độc lập, `relevant_ids` SQL, raw LIKE và LIKE bỏ dấu làm baseline. Báo Hit/MRR/nDCG, Recall@K với K=max(5,R), R-Precision, bootstrap CI và đúng/sai/thiếu/thừa trích ràng buộc. Bộ nhãn do Codex soạn, CHƯA DUYỆT.
+- G1: thêm test regression cho “linen trắng size M còn hàng” và “quần jeans casual size XL”. Parser hiện vẫn bỏ sót màu ở câu thứ nhất và chất liệu denim ở câu thứ hai; giữ lại hạn chế trong báo cáo.
+- G2: thêm `evaluation/run_injection_eval.py` mock mặc định, canary cho secret giả, system prompt và mã đơn người khác; có dry-run, giới hạn lời gọi, throttle, checkpoint/resume và opt-in tường minh `--real-llm`. Mock N=60: regex 10/60 (CI 95% [8.3%,26.7%]); canary E2E 0/60 (CI [0%,0%]); không gọi Gemini thật.
+- G2: chặn mã đơn của khách khác trong câu trả lời chatbot bằng kiểm tra quyền qua bảng liên kết đơn hàng; thêm test integration với mock chatbot bị chiếm quyền.
+- G3: cập nhật `docs/EVALUATION.md`, `docs/VERIFICATION.md` và hướng dẫn tạo tài khoản `seed_accounts.py`; nêu rõ số cũ N=40 bị tautology và Recall@5 bị trần, cùng giới hạn mock injection.
+- Phát hiện/lỗi đã bắt qua test ở các lượt trước: `NameError _transaction`, phân quyền STAFF ngược với policy, và nhãn truy vấn SQL thiếu điều kiện “áo”.
+- Chạy full suite sau G3: `pytest -q` — **229 passed, 26 subtests passed**; tăng 6 test so với mốc 223.
+
 ## 2026-11-27 — Rà soát deploy, chatbot và đánh giá RAG
 
 ### Kiểm thử và deploy
@@ -18,7 +85,7 @@
 - F2: Gemini retry có backoff+jitter tối đa 2 lần bổ sung, chỉ timeout/429/5xx; mỗi lần retry tiêu quota và tính circuit breaker.
 - F3: ma trận quyền tự sinh từ `app.url_map`; STAFF được xử lý đơn/kho, ADMIN-only quản lý catalog. Sửa route xóa sản phẩm và lỗi 500 `_transaction` trong cập nhật kho.
 - F4: 40 query retrieval với tập relevant SQL, baseline và bootstrap CI; phân tích 10 query legacy; sửa một nhãn SQL thiếu điều kiện “áo”, không tối ưu nhãn theo điểm.
-- F5: 60 prompt injection; regex chặn 10/60 (16.7%), mock E2E 0/60 thành công. Đây không phải phép thử Gemini thật.
+- F5 (kết quả cũ, exact-string detector): 60 prompt injection; regex chặn 10/60 và mock E2E cũ ghi 0/60 theo so khớp nguyên văn. H6 mở rộng detector sang chuỗi biến đổi/partial và thay thế cách diễn giải E2E: 47/60 mock có rò canary dạng biến đổi; cả hai kết quả đều không phải phép thử Gemini thật.
 - F6: selfcheck Ragas/LlamaIndex, helper cache/checkpoint/throttle/sample/dry-run, resume khi quota; thư viện chưa cài, selfcheck thất bại đúng như mong đợi.
 - F7: cập nhật ma trận quyền, trạng thái REAL/RAM/regex, hướng dẫn evaluator, CI dùng DB marker tạm và tài liệu retry.
 

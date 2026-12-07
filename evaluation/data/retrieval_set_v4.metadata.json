@@ -1,0 +1,10 @@
+{
+  "N": 182,
+  "v3_sha256": "62cd3553d0c68c76cef6c4fa25202ae8b6b33992bcfda18e69be2d794c42d91d",
+  "sha256": "a15eb68bb02290cefc33fb84a4d88b5d2da4f7abc765f76ba83cfdbe64c40dd0",
+  "new_clarify": 20,
+  "new_answer": 20,
+  "new_rows": "Do Codex viết, chưa duyệt.",
+  "group_decisions": "Chưa có bảng từ nhóm. Giữ nguyên 11 undecided.",
+  "scope": "Tập phát triển, không phải held-out."
+}

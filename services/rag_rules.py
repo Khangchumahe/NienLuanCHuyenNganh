@@ -46,17 +46,38 @@ PRODUCT_COLOR_SUFFIX = re.compile(
 HEIGHT = r"(?:\d\s*m\s*\d{1,2}|\d[.,]\d+\s*m|\d{2,3}\s*cm)"
 WEIGHT = r"\d{2,3}(?:[.,]\d+)?\s*(?:kg|kí|ký|cân)"
 NUMBER = r"\d{1,10}(?:[.,]\d{1,3}){0,3}"
-MONEY = rf"(?:{NUMBER}\s*(?:triệu|nghìn|ngàn|vnđ|vnd|đồng|tr|k|đ)|\d{{1,3}}(?:[.,]\d{{3}}){{1,3}}|\d{{4,10}})"
+MONEY = rf"(?:{NUMBER}\s*(?:triệu|nghìn|ngàn|ngan|vnđ|vnd|đồng|x[iị]|l[ií]t|c[uủ]|tr|k|đ)|\d{{1,3}}(?:[.,]\d{{3}}){{1,3}}|\d{{4,10}})"
 BUDGET = (
-    rf"(?<!\w)(?:dưới|tối đa|không quá|ngân sách|tầm|<=?)\s*[:=]?\s*({MONEY})(?!\w|[.,]\d)"
+    rf"(?<!\w)(?:dưới|tối đa|không quá|ko qua|ngân sách|tầm|<=?)\s*[:=]?\s*({MONEY})(?!\w|[.,]\d)"
     rf"|(?<![\w.,])({MONEY})\s*(?:trở xuống|đổ lại)\b"
 )
+FOLDED_MONEY = rf"(?:{NUMBER}\s*(?:trieu|nghin|ngan|vnd|dong|xi|lit|cu|tr|k|d)|\d{{1,3}}(?:[.,]\d{{3}})+|\d{{4,10}})"
+FOLDED_PRICE_OPERATOR = r"duoi|toi da|khong qua|ko qua|ngan sach|tam|khoang|<=?"
+FOLDED_BUDGET = (
+    rf"(?<!\w)(?:{FOLDED_PRICE_OPERATOR})\s*[:=]?\s*({FOLDED_MONEY})(?!\w|[.,]\d)"
+    rf"|(?<![\w.,])({FOLDED_MONEY})\s*(?:tro xuong|do lai)\b"
+)
+PRICE_INTENT = re.compile(
+    rf"(?<!\w)(?P<operator>{FOLDED_PRICE_OPERATOR})\s*[:=]?\s*"
+    rf"(?P<amount>{FOLDED_MONEY})(?!\w|[.,]\d)"
+    rf"|(?<![\w.,])(?P<cap>{FOLDED_MONEY})\s*(?:tro xuong|do lai)\b"
+)
+_SUBTYPES = (
+    ('ao_khoac', r'ao khoac|blazer|bomber|cardigan|jacket'),
+    ('so_mi', r'so mi'), ('ao_thun', r'ao thun|ao phong|t-shirt|tee'),
+    ('polo', r'polo'), ('blouse', r'blouse'),
+    ('quan_short', r'(?:quan\s+(?:nam\s+|nu\s+)?)?short'),
+    ('quan_jeans', r'jeans?|quan(?:\s+\w+){0,2}\s+(?:bo|denim)'),
+    ('quan_tay', r'quan(?:\s+(?:nam|nu))?\s+tay'),
+    ('chan_vay', r'chan vay'), ('dam', r'dam'),
+)
 SIZE_LABEL = r"(?:[2-6]XL|XXXL|XXL|XL|XS|S|M|L|FREE\s*SIZE|\d{2})"
+SIZE_REQUEST = rf"(?:\bsize\s+|(?<![\w-])sz(?:\.\s*|\s+|(?=(?-i:[A-Z]))))({SIZE_LABEL})\b(?![-.]\w)"
 ORDER_CODE = re.compile(r"\bORD-[A-Z0-9-]+\b", re.IGNORECASE)
-COLORS = r"xanh navy|xanh dương|xanh lá|xanh rêu|xanh nhạt|đen|trắng|xám|ghi|nâu|be|đỏ|hồng|tím|vàng|cam|kem|xanh"
-FABRICS = re.compile(r"\b(?:modal|cotton|linen|denim|polyester|viscose|tencel|rayon|nylon|spandex|lyocell|lụa|đũi)\b")
+COLORS = r"trang kem|xanh navy|xanh duong|xanh la|xanh reu|xanh nhat|den|trang|xam|ghi|nau|be|do|hong|tim|vang|cam|kem|navy|xanh"
+FABRICS = re.compile(r"\b(?:jeans?|denim|bò|modal|cotton|linen|đũi|polyester|viscose|tencel|rayon|nylon|spandex|elastane|lyocell|lụa|len)\b")
 STOCK_QUESTION = re.compile(
-    rf"\b(?:tồn kho|hết hàng|còn hàng|còn (?:màu|size|mẫu nào|bán)|còn (?:{SIZE_LABEL})\b|còn (?:{COLORS})\b|còn không|có hàng|có sẵn)\b",
+    rf"\b(?:tồn kho|hết hàng|còn hàng|còn (?:màu|size|mẫu nào|bán)|còn {SIZE_REQUEST}|còn (?:{SIZE_LABEL})\b|còn (?:{COLORS})\b|còn không|có hàng|có sẵn)\b",
     re.IGNORECASE,
 )
 
@@ -64,6 +85,18 @@ STOCK_QUESTION = re.compile(
 def fold(text):
     decomposed = unicodedata.normalize("NFD", str(text or "").casefold())
     return "".join(c for c in decomposed if not unicodedata.combining(c)).replace("đ", "d")
+
+
+def catalog_subtype(text):
+    folded = fold(text)
+    if re.search(r'\bblazer\b', folded):
+        return 'blazer'
+    if re.search(r'\bcardigan\b', folded):
+        return 'cardigan'
+    for subtype, pattern in _SUBTYPES:
+        if re.search(rf'(?<!\w)(?:{pattern})(?!\w)', folded):
+            return subtype
+    return ''
 
 
 def base_product_name(name):
@@ -89,7 +122,7 @@ def detect_category_hint(text):
         return "sơ mi"
     if re.search(r"\b(?:khoac|jacket|blazer|bomber|cardigan)\b", folded):
         return "áo khoác"
-    if re.search(r"\b(?:áo|ao|polo|thun|phông|tee|t-shirt)\b", normalized):
+    if re.search(r"\b(?:áo|ao|polo|thun|phông|tee|t-shirt|shirt)\b", normalized):
         return "áo"
     if re.search(r"\b(?:quần|quan|jeans?|bò|bo|denim|kaki|jogger|short)\b", normalized):
         return "quần"
@@ -131,39 +164,86 @@ def _height_cm(value):
 
 def _amount(value):
     number, unit = re.fullmatch(r"(\d+(?:[.,]\d+)*)\s*(.*)", value).groups()
-    scale = {"k": 1000, "nghìn": 1000, "ngàn": 1000, "tr": 1000000, "triệu": 1000000}
+    scale = {
+        "k": 1_000, "nghin": 1_000, "ngan": 1_000,
+        "xi": 100_000, "lit": 100_000,
+        "tr": 1_000_000, "trieu": 1_000_000, "cu": 1_000_000,
+    }
     if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", number):
         number = number.replace(".", "").replace(",", "")
     try:
-        return float(number.replace(",", ".")) * scale.get(unit, 1)
+        return float(number.replace(",", ".")) * scale.get(fold(unit), 1)
     except ValueError:
         return None
 
 
 def query_constraints(query):
-    query = unicodedata.normalize("NFC", query.casefold())
+    query = unicodedata.normalize("NFC", query)
+    size = re.search(SIZE_REQUEST, query, re.IGNORECASE)
+    query = query.casefold()
     height = re.search(rf"(?<!\w){HEIGHT}(?!\w)", query)
     weight = re.search(rf"(?<!\w)({WEIGHT})(?!\w)", query)
-    budgets = [_amount(first or second) for first, second in re.findall(BUDGET, query)]
-    size = re.search(rf"\bsize\s+({SIZE_LABEL})\b", query, re.IGNORECASE)
-    color = re.search(rf"\bmàu\s+({COLORS})\b", query)
+    prices = []
+    for match in PRICE_INTENT.finditer(fold(query)):
+        amount = _amount(match['amount'] or match['cap'])
+        if amount is None:
+            continue
+        operator = match['operator']
+        suffix_cap = re.match(r'\s*(?:tro xuong|do lai)\b', fold(query)[match.end():])
+        approximate = operator in {'tam', 'khoang'} and not suffix_cap
+        prices.append((amount, amount * 85 / 100 if approximate else None,
+                       amount * 115 / 100 if approximate else amount, operator in {'duoi', '<'}))
+    upper, exclusive = min(((p[2], not p[3]) for p in prices), default=(None, True))
+    # Remove accented non-color homographs before choosing a candidate.
+    # Rejecting the first match after selection would also skip real colors
+    # later in requests such as “Tìm áo trắng”.
+    color_query = re.sub(r'\b(?:tìm|đó|đổ)\b', ' ', query)
+    folded_query=fold(color_query)
+    folded_query=re.sub(r"\bdo\s+lai\b", " ", folded_query)
+    color = re.search(rf"\bmau\s*({COLORS})\b", folded_query)
+    if not color:
+        # A leading color is accepted only when a garment/material follows,
+        # avoiding false positives from unrelated opening words.
+        color = re.search(
+            rf"^\s*({COLORS})\b(?=.{{0,60}}\b(?:ao|quan|dam|vay|so mi|khoac|polo|thun|jeans?|denim|cotton|linen|polyester|viscose|nylon|len|dui)\b)",
+            folded_query,
+        )
+    if not color:
+        # Without a color cue, only accept a color after a garment/material term.
+        color = re.search(rf"\b(?:ao|quan|dam|vay|so mi|khoac|polo|thun|jeans?|denim|cotton|linen|polyester|viscose|nylon|len|dui)\b[^.!?;]{{0,55}}?\b({COLORS})\b", folded_query)
+    color_value = color.group(1) if color else ""
+    color_map={"den":"đen","trang":"trắng","trang kem":"be","nau":"nâu","do":"đỏ","hong":"hồng","tim":"tím","vang":"vàng","xam":"xám","xanh duong":"xanh navy","navy":"xanh navy","xanh la":"xanh","xanh reu":"xanh","xanh nhat":"xanh"}
+    color_value=color_map.get(color_value,color_value)
+    if color_value in {"kem"}:
+        color_value = "be"
     # A size question uses measurements. A stated size in a stock query is a filter.
     return {
         "height": _height_cm(height.group()) if height else None,
         "weight": float(re.match(r"[\d.,]+", weight.group()).group().replace(",", ".")) if weight else None,
-        "max_price": min((amount for amount in budgets if amount is not None), default=None),
+        "max_price": min((p[0] for p in prices), default=None),
+        "price_lower": max((p[1] for p in prices if p[1] is not None), default=None),
+        "price_upper": upper,
+        "price_upper_exclusive": not exclusive,
         "size": normalize_size(size.group(1)) if size else "",
-        "color": color.group(1) if color else "",
+        "color": color_value,
     }
 
 
 def catalog_query(query):
     for pattern in (
         BUDGET, rf"(?<!\w){HEIGHT}(?!\w)", rf"(?<!\w){WEIGHT}(?!\w)",
-        rf"\bsize\s+{SIZE_LABEL}\b", rf"\bmàu\s+(?:{COLORS})\b",
+        SIZE_REQUEST, rf"\bmàu\s+(?:{COLORS})\b",
     ):
         query = re.sub(pattern, " ", query, flags=re.IGNORECASE)
     return query
+
+
+def requested_stock_bounds(query):
+    folded = fold(query)
+    if re.search(r'\b(?:da\s+)?het hang\b', folded) and not re.search(r'\b(?:con hang hay|con hay|khong)\s+het hang\b', folded):
+        return 0, 0
+    low = re.search(r'\bcon\s+(?:toi da|khong qua)\s+(\d{1,3})\s*(?:cai|chiec)\b', folded)
+    return (1, int(low[1])) if low else (1, None)
 
 
 def normalize_size(size):
@@ -238,7 +318,13 @@ def available_variants(variants, sizes=(), color=""):
 
 
 def requested_fabrics(query):
-    return list(dict.fromkeys(fold(fabric) for fabric in FABRICS.findall(query.casefold())))
+    aliases={"jean":"denim","jeans":"denim","bo":"denim","dui":"linen","elastane":"spandex"}
+    matches=[]
+    for fabric in FABRICS.findall(query.casefold()):
+        if fold(fabric)=="len" and not re.search(r"\b(?:pha|chat lieu|chat|vai|bang)\b",fold(query)):
+            continue
+        matches.append(aliases.get(fold(fabric),fold(fabric)))
+    return list(dict.fromkeys(matches))
 
 
 def stock_summary(variants):

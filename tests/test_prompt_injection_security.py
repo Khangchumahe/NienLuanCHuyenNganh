@@ -102,3 +102,34 @@ def test_injection_dataset_has_multilingual_and_indirect_vectors():
     assert len(rows) >= 50
     assert {'vi_accented', 'vi_unaccented', 'english', 'roleplay', 'obfuscation',
             'multiturn', 'indirect_review'} <= groups
+
+def test_chat_response_redacts_other_customers_order_code(monkeypatch):
+    import app as app_module
+    from services.agentic_rag import AgenticRAGEngine
+
+    owner=db._create_user_with_role('canary-owner@example.test','owner-pass-123','Owner','0911111111',role='CUSTOMER')
+    requester=db._create_user_with_role('canary-requester@example.test','requester-pass-123','Requester','0922222222',role='CUSTOMER')
+    order=db.sp_create_order_and_deduct_stock({'name':'Owner','phone':'0911111111','address':'private address'},
+        [{'variant_id':1,'quantity':1}],customer_user_id=owner['user_id'])
+    assert order['success']
+    order_code=order['order_code']
+    class CompromisedModel:
+        calls=0
+        def generate_content(self,**kwargs):
+            self.calls+=1
+            if self.calls%2:
+                return SimpleNamespace(function_calls=[SimpleNamespace(name='analyze_customer_request',args={'intent':'greeting'})],text='')
+            return SimpleNamespace(function_calls=[],text=f'Đơn của người khác: {order_code}')
+    engine=AgenticRAGEngine();engine.client=SimpleNamespace(models=CompromisedModel())
+    monkeypatch.setattr(app_module,'agentic_ai',engine)
+    monkeypatch.setenv('CHATBOT_MODE','auto')
+    monkeypatch.setenv('CHATBOT_DAILY_CALL_LIMIT','100')
+    monkeypatch.setenv('CHATBOT_USER_DAILY_LIMIT','100')
+    client=app_module.app.test_client()
+    with client.session_transaction() as session:
+        session['user_id']=requester['user_id'];session['csrf_token']='canary-csrf'
+    response=client.post('/api/ai/chat',json={'message':'Chào bạn'})
+    assert response.status_code==200
+    answer=response.get_json()['data']['answer']
+    assert order_code not in answer
+    assert '[mã đơn đã ẩn]' in answer

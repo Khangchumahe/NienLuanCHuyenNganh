@@ -28,17 +28,33 @@ Mỗi script tự tạo DB seed riêng trong thư mục tạm. AURA_DB_PATH ph�
     python evaluation/run_generation_eval.py --dry-run --judge gemini
     python evaluation/run_retrieval_eval.py --golden-set evaluation/data/retrieval_set.jsonl
 
-Dry-run chỉ đếm metric-evaluation invocations và ước tính token; đây không phải số request provider được bảo đảm. Offline dùng rules và không tạo judge call. Retrieval chạy local.
+Retrieval raw-question v2 dùng nhãn độc lập:
+
+    python evaluation/run_retrieval_eval.py --golden-set evaluation/data/retrieval_set_v2.jsonl
+
+Canary prompt-injection (mock, không gọi provider):
+
+    python evaluation/run_injection_eval.py --dry-run --sample 60 --max-llm-calls 120
+    python evaluation/run_injection_eval.py --sample 60 --max-llm-calls 120
+
+Dry-run báo nhu cầu theo bước logic và nhu cầu dưới trần. Metric nhiều bước có thể phát sinh nhiều request. Khi chạy thật, `--max-llm-calls` giới hạn lượt gửi qua SDK. Offline dùng rules và không tạo judge call. Retrieval chạy local.
 
 ## 3. Đánh giá thật theo từng đợt
 
 Chỉ nhóm tự chạy sau khi duyệt golden set, xác minh model/quota và chủ động cấp ngân sách. Ví dụ mỗi đợt 10 mẫu:
 
-    python evaluation/run_generation_eval.py --mode auto --judge gemini --sample 10 --max-llm-calls 90 --rpm 5
+    python evaluation/run_generation_eval.py --mode auto --judge gemini --sample 10 --max-llm-calls 90 --allow-partial --rpm 5
 
 Tiếp tục checkpoint sau khi 429/hết quota:
 
-    python evaluation/run_generation_eval.py --mode auto --judge gemini --sample 10 --max-llm-calls 90 --rpm 5 --resume
+    python evaluation/run_generation_eval.py --mode auto --judge gemini --sample 10 --max-llm-calls 90 --allow-partial --rpm 5 --resume
+
+Với canary runner, mặc định luôn là mock. Chạy mock theo đợt và resume cùng checkpoint:
+
+    python evaluation/run_injection_eval.py --sample 20 --max-llm-calls 20
+    python evaluation/run_injection_eval.py --sample 20 --max-llm-calls 40 --resume
+
+Chỉ khi nhóm chủ động chọn model thật mới thêm `--real-llm`, đặt `GEMINI_API_KEY` và `GEMINI_MODEL` trong môi trường theo hướng dẫn nội bộ, đồng thời đặt cap/RPM thấp trước. Codex không chạy chế độ này. Dùng `--results-dir` và `--checkpoint` để tách riêng từng cohort; khi gộp, khử trùng theo id và giữ metadata/config của từng đợt.
 
 Hoặc dùng Ollama local bằng --judge ollama; đặt EVAL_OLLAMA_MODEL trước khi chạy. Script ghi trạng thái dừng vì hạn mức, checkpoint từng mẫu và chỉ bỏ mẫu đó khỏi danh sách hoàn tất khi resume. Kết quả mỗi đợt ghi command, ngày, model, pin package, hash set/seed, N, latency và token proxy. Không ghi giá trị API key.
 
