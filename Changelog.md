@@ -2,6 +2,8 @@
 
 ## 2026-12-07 — UI.3: tích hợp xác thực Flask
 
+- Xác nhận kiểm thử local UI.3 tại ab26891: 10/15 PASS (redirect khi chưa có session, register, login đúng, CUSTOMER, reload, profile, logout, bảo vệ account sau logout, npm build, hồi quy Catalog/Stylist). 5 mục chưa xác nhận, không phải FAIL: email trùng, sai mật khẩu, đối chiếu họ tên/email, kiểm tra localStorage, Node tests local 16/16. Frontend CI 47830975727 và backend CI 47830975864 đều PASS. Chưa đóng UI.3, tiếp tục 5 mục trước UI.4 theo trình tự người dùng yêu cầu. Không sửa source, không merge, giữ nguyên backend/evaluator/checkpoint U3.5.
+
 - Thêm AuthProvider và authApi dùng /api/auth/register, login, me, logout; cookie same-origin, CSRF token trong bộ nhớ, logout cần xác nhận server; /me 401 là anonymous, lỗi mạng hiển thị retry. Đăng ký tạo CUSTOMER theo backend rồi đăng nhập thủ công, bỏ mật khẩu mặc định, OAuth/passkey/reset/remember giả. Redirect allowlist. Không gửi role tự chọn, không lưu password/token/identity trong localStorage.
 - Tách state thương mại mô phỏng khỏi phiên thật, loại fake login và lưu user/orders cũ; key localStorage mới chỉ lưu cart/wishlist demo, xóa key cũ. Trang account/profile chỉ đọc user thật, khóa cart/order mô phỏng cho đến UI.4–UI.6; giữ source prototype để tích hợp sau. Header, Stylist và banner phản ánh trạng thái. Không sửa backend/evaluation. Thêm 10 Node tests auth adapter; CI và local browser chưa xác nhận ở thời điểm commit.
 
