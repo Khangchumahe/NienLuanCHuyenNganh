@@ -1,11 +1,18 @@
 # Changelog
 
+## 2026-12-07 — Vòng T2: cohort generation không trùng và mẫu số đánh giá
+
+- Thêm prepare_generation_cohort.py: giữ bản ghi đầu tiên khi input và toàn bộ trường ngoài ID giống nhau; dừng nếu reference/metadata xung đột. Xuất cohort 94 mẫu từ 100, manifest hash/ID bỏ trùng và CSV review queue; thư mục mới bắt buộc, không ghi đè source. Không chọn mẫu theo điểm. Cohort vẫn là development chưa được người thật duyệt.
+- Generation JSON bổ sung evaluation_coverage toàn tập và theo group: selected/generated/primary/template/eligible, metric scored N, tỷ lệ trên eligible và selected, số hoàn thành tất cả metric. NaN/Inf/boolean không tính là điểm hợp lệ, zero hợp lệ được giữ. Không thay cách chấm hoặc gộp fallback vào điểm LLM.
+- Audit reference: product search có nhiều đáp án đúng nhưng chỉ một reference; size advice chưa kết luận size; outfit là rubric, order_lookup chưa có fixture session xác thực trong generation runner; policy có reference dùng chung. Cần duyệt người thật, chưa sửa nhãn. Không coi cohort 94 là held-out mới.
+- Thêm 6 test offline; chờ CI. Frontend, schema, nhãn gốc, artifact cũ giữ nguyên.
+
 ## 2026-12-07 — Vòng T1: audit dữ liệu và chống tái sử dụng held-out
 
 - Audit read-only 6 bộ dữ liệu: golden generation 100, retrieval v4 182, dev_v5 23, heldout_set_v1 62, heldout_new_42 42, heldout_final 81. Golden có 6 bản ghi followup dư do trùng cả câu/lịch sử/user context (4 nhóm size); 100/100 golden và 182/182 v4 chưa có reviewed_by. Không tự đánh dấu đã duyệt hay xóa mẫu.
 - Heldout_final gồm 39 câu từ v1 + toàn bộ 42 câu mới; dev_v5 gồm 23 câu từ v1. RUNLOG có 3 lần cùng hash, 2 lần ghi rõ rerun không độc lập. Các bộ cũ đã lộ, dùng regression, không tuyên bố held-out độc lập. Không cộng N giữa phiên bản.
 - Thêm dev_v5 vào kiểm tra trùng development; kiểm tra overlap với các cohort held-out lịch sử và fingerprint câu hỏi trong RUNLOG (chống đổi ID/thứ tự/hash file). Trùng development bị chặn; cohort đã lộ chỉ chấm với lý do rerun và nhãn RERUN. Không sửa RUNLOG lịch sử.
-- Thêm audit JSON và review queue để nhóm duyệt reference/nhãn, 5 test. Audit không gọi provider/DB. Fingerprint chỉ phát hiện trùng chuẩn hóa, không chứng minh độc lập ngữ nghĩa; cần bộ câu mới do người thật giữ riêng đến khi đóng băng code. Chờ CI.
+- Thêm audit JSON và review queue để nhóm duyệt reference/nhãn, 5 test. Audit không gọi provider/DB. Fingerprint chỉ phát hiện trùng chuẩn hóa, không chứng minh độc lập ngữ nghĩa; cần bộ câu mới do người thật giữ riêng đến khi đóng băng code. Xác nhận mốc `9f42d41`: Windows **487 passed, 26 subtests passed** (102,69 giây), audit **5 passed** (1,85 giây), GitHub Actions 47751212842 PASS. Audit local xác nhận số mẫu/overlap và 6 bản ghi trùng, không có duplicate ID.
 - Không sửa frontend, seed, golden set hoặc điểm lịch sử.
 
 ## 2026-12-07 — Vòng S2.1: sửa hồi quy thông báo evaluator
@@ -73,7 +80,7 @@
 | Q | Nhận diện câu cần hỏi lại | v4 22/22; 444 test PASS, CI PASS |
 | R | Retrieval/ranking, ràng buộc catalog | R1/R2 PASS; full 182 mẫu, cap ablation có lợi |
 | S | Kiểm chứng câu trả lời Gemini | S2.1 PASS 482 test; judge thật chưa đo |
-| T | Golden set và phương pháp chấm | T1 audit/guard đã thêm; review người thật còn thiếu |
+| T | Golden set và phương pháp chấm | T1 PASS; T2 cohort/coverage đã thêm, chờ CI và review người thật |
 | U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |
 | V | Rà soát backend, bảo mật, tài liệu niên luận | Kế hoạch |
 

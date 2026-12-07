@@ -209,6 +209,52 @@ def summarize_answer_sources(records):
             'rules_fallback_fraction':fallback/count if count else None}
 
 
+def evaluation_coverage(samples, records, mode, judge, judge_verified_templates=False):
+    """Explicit denominators; skipped/failed/unstarted are never zero scores."""
+    present = {row["id"]: row for row in records}
+
+    def summarize(selected):
+        rows = [present[sample["id"]] for sample in selected if sample["id"] in present]
+        generated = [row for row in rows if row.get("generation_done")]
+        primary_source = "rules" if mode == "rules" else "llm"
+        primary = [row for row in generated if row.get("answer_source") == primary_source]
+        templates = [row for row in generated if is_verified_template(row)]
+        eligible = [] if judge == "off" else primary + (templates if judge_verified_templates else [])
+
+        def finite_score(row, metric):
+            value = (row.get("judge_scores") or {}).get(metric)
+            return type(value) in (int, float) and math.isfinite(value)
+
+        return {
+            "selected_N": len(selected), "generated_N": len(generated),
+            "not_generated_N": len(selected) - len(generated),
+            "primary_source_N": len(primary), "verified_template_N": len(templates),
+            "judge_eligible_N": len(eligible),
+            "generated_not_eligible_N": len(generated) - len(eligible),
+            "all_metrics_complete_N": sum(all(finite_score(row, metric) for metric in METRICS)
+                                          for row in eligible),
+            "metrics": {
+                metric: {
+                    "scored_N": sum(finite_score(row, metric) for row in eligible),
+                    "eligible_N": len(eligible),
+                    "selected_N": len(selected),
+                    "eligible_fraction_scored": (
+                        sum(finite_score(row, metric) for row in eligible) / len(eligible)
+                        if eligible else None),
+                    "selected_fraction_scored": (
+                        sum(finite_score(row, metric) for row in eligible) / len(selected)
+                        if selected else None),
+                } for metric in METRICS
+            },
+        }
+
+    groups = {}
+    for sample in samples:
+        groups.setdefault(sample["group"], []).append(sample)
+    return {"all": summarize(samples),
+            "by_group": {group: summarize(selected) for group, selected in groups.items()}}
+
+
 def missing_by_sample(samples,records,judge):
     present={row['id']:row for row in records}
     missing={}
@@ -451,6 +497,7 @@ def main():
              'judge_score_summary':summarize_scores(score_rows),
              'verified_template_score_summary':summarize_scores(template_rows),
              'verified_template_scoring_enabled':a.judge_verified_templates,
+             'evaluation_coverage':evaluation_coverage(samples, records, a.mode, a.judge, a.judge_verified_templates),
              'behavior_metrics':'CHƯA ĐO: reviewed expectations and ownership-isolation test data are required'}
     jf=out/f'generation_{stamp}.json';jf.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     cf=out/f'generation_{stamp}.csv';fields=['id','group','configuration','question','response','retrieved_contexts',
