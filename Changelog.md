@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.3 và UI.3a hoàn tất
+
+- Người dùng xác nhận chính thức tại 2e2db1d: 21/21 PASS (12 xác thực thật, 5 đồng nhất nghiệp vụ, 4 kiểm thử kỹ thuật). Register trùng và sai mật khẩu bị từ chối; tên/email/role CUSTOMER, reload session, logout, route protection, không password/CSRF trong localStorage. Banner UI.3a, bỏ runway/chính sách giả, link Flask, hồi quy catalog/Stylist PASS. Node 18/18, build và CI xác nhận ở mục trước. Thay thế trạng thái chưa xác minh của checklist cũ bằng lần kiểm thử đúng phiên bản, không xóa lịch sử.
+- Đóng UI.3/UI.3a; bắt đầu UI.4 theo contract validate_checkout và sp_create_order_and_deduct_stock: giỏ client, 30 dòng tối đa, mỗi variant 20, giá backend, kiểm tra tồn; chưa tạo đơn/thanh toán ở UI.4. Không sửa backend/evaluator hoặc merge.
+
 ## 2026-12-07 — UI.3a: đối chiếu frontend theo chức năng backend
 
 - Local Windows xác nhận fast-forward f060c6a → 2e2db1d, branch chatgpt/frontend, worktree sạch trước pull, đủ 3 test files; 18/18 Node tests PASS (10 auth + 6 catalog + 2 native navigation), 0 fail, 100.4813 ms; Vite 5.4.21 production build PASS, 2084 modules, 3.15s. Vite lần đầu port 5173 occupied, lần sau ready 282 ms trên 127.0.0.1:5173. CI tại 2e2db1d: Frontend CI 47833438889: success; CI 47833439172: success. Xác nhận source/build/unit tests đúng phiên bản, chưa xác nhận lại browser auth, không chuyển UI.4. Không sửa backend/evaluator/DB/checkpoint; không merge.
