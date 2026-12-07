@@ -34,7 +34,7 @@ from services.chat_support import SENSITIVE_CARD, identity_answer, store_answer
 from services.rag_rules import (
     ORDER_CODE, STOCK_QUESTION, detect_category_hint as _detect_category_hint,
     detect_gender as _detect_gender, fold, format_price, matching_variants, query_constraints,
-    recommendation_intro, requested_fabrics, selling_price, stock_summary, valid_measurements,
+    missing_context_question, recommendation_intro, requested_fabrics, selling_price, stock_summary, valid_measurements,
 )
 
 
@@ -490,6 +490,34 @@ def _reply(query, answer, mode, trace=None, *, intent=None, outcome=None):
     }
 
 
+def _missing_context_reply(query, history, recent_product_ids=(), product_id=None, profile=None):
+    # Check only when the question has a dependency; ordinary catalog queries
+    # must not incur an extra database scan or lose their existing behavior.
+    candidate = missing_context_question(query)
+    if not candidate:
+        return None
+    normalized = " ".join(re.findall(r"[^\W_]+", fold(query)))
+    if (SENSITIVE_CARD.search(fold(query)) or INTERNAL_REQUEST.search(normalized)
+            or ORDER_CODE.search(query) or store_answer(normalized)):
+        return None
+    has_product_context = bool(product_id or recent_product_ids)
+    previous = _history_queries(history)
+    if not has_product_context and previous:
+        catalog = RAGEngine()
+        has_product_context = any(catalog.named_products(item) for item in previous)
+    if not has_product_context and RAGEngine().named_products(query):
+        has_product_context = True
+    profile = profile or {}
+    effective = query_constraints(_effective_query(query, previous))
+    has_measurements = any(value is not None for value in (effective["height"], effective["weight"])) or any(
+        profile.get(key) not in (None, "", 0) for key in ("height_cm", "weight_kg"))
+    clarification = missing_context_question(query, has_product_context=has_product_context,
+                                             has_measurements=has_measurements)
+    if not clarification:
+        return None
+    return _reply(query, clarification, "local", intent="CLARIFY", outcome="CLARIFY")
+
+
 def _size_gender_reply(query, measurements):
     height, weight = measurements["height"], measurements["weight"]
     answer = SIZE_GENDER_QUESTION
@@ -541,6 +569,12 @@ class AgenticRAGEngine:
             if entry["role"] == "user":
                 profile = _merge_customer_profile(entry["content"], profile)
         profile = _merge_customer_profile(user_query, profile)
+        clarification = _missing_context_reply(safe_query, history, recent_product_ids, product_id, profile)
+        if clarification:
+            clarification["customer_profile"] = profile
+            if self.client:
+                clarification["rag_trace"]["gemini"] = {"status": "skipped_clarification"}
+            return clarification
         if self.client:
             current = query_constraints(safe_query)
             has_measurement = current["height"] is not None or current["weight"] is not None
@@ -1021,6 +1055,9 @@ class AgenticRAGEngine:
             return _reply(user_query, support, "local",
                           [{"name": "store_answer", "args": {}, "result": {"verified_policy": support}}],
                           intent="STORE_POLICY")
+        clarification = _missing_context_reply(user_query, conversation_history, recent_product_ids, product_id)
+        if clarification:
+            return clarification
         effective_query = _effective_query(user_query, history)
         measurements = query_constraints(effective_query)
         category = _detect_category_hint(effective_query)

@@ -87,6 +87,43 @@ def fold(text):
     return "".join(c for c in decomposed if not unicodedata.combining(c)).replace("đ", "d")
 
 
+# Resolve missing references before retrieval, not by guessing a product.
+# The rules deliberately target linguistic dependencies, not benchmark IDs.
+_REFERENCE_NOUN = r"(?:mau|cai|chiec|ao|quan|dam|vay|bo|mon|mau sac|mau vai)"
+_REFERENCE_WORD = r"(?:nay|do|kia|ay|hom bua|hom truoc|ben trai|ben phai)"
+_UNRESOLVED_REFERENCE = re.compile(
+    rf"\b(?:{_REFERENCE_NOUN}(?: (?:ao|quan|dam|vay|mau|chiec|cai))? {_REFERENCE_WORD}|"
+    r"(?:mau|ao|quan|dam|vay|chiec) (?:minh|em|toi|ban) (?:vua|da|dang) (?:xem|chon|noi|hoi)|"
+    r"(?:hom truoc|hom bua|lan truoc|luc nay|vua roi|trong anh|trong hinh|trong hai mau|giua hai mau)|"
+    r"(?:re|vua tien|dat|ngan|dai) hon nua)\b"
+)
+_GENERIC_OUTFIT = re.compile(
+    r"\b(?:tu van phoi do|goi y phoi do|phoi do (?:cho|giup) (?:minh|em|toi)|"
+    r"phoi (?:cung|voi) (?:cai|chiec|mon|bo)\b)"
+)
+
+
+def missing_context_question(question, *, has_product_context=False, has_measurements=False):
+    """Return a focused clarification only when an essential reference is absent.
+
+    A standalone catalog search (including price, size or color filters) is not
+    inherently ambiguous. Conversation callers may supply already known context.
+    """
+    text = " ".join(re.findall(r"[^\W_]+", fold(question)))
+    if not text or ORDER_CODE.search(question) or re.search(r"\b(?:sku|ma)\s+[a-z0-9]+(?:-[a-z0-9]+)+\b", fold(question)):
+        return None
+    if not has_product_context:
+        if _UNRESOLVED_REFERENCE.search(text):
+            return "Bạn đang nói tới mẫu nào ạ? Bạn gửi tên sản phẩm hoặc chọn lại mẫu để mình kiểm tra đúng nhé."
+        if _GENERIC_OUTFIT.search(text) or re.search(r"\bphoi (?:cung|voi)\b.*\b(?:co san|dang mac)\b", text):
+            return "Bạn muốn phối cùng món đồ nào, hoặc mặc vào dịp nào ạ?"
+    if not has_measurements and re.search(r"\b(?:cai nao|mau nao) mac vua (?:minh|em|toi)\b|\bmac the nay nen doi sang size gi\b", text):
+        constraints = query_constraints(question)
+        if constraints["height"] is None and constraints["weight"] is None:
+            return "Bạn cho mình chiều cao, cân nặng và mẫu đang xem để tư vấn size nhé."
+    return None
+
+
 def catalog_subtype(text):
     folded = fold(text)
     if re.search(r'\bblazer\b', folded):

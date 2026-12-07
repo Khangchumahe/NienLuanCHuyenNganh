@@ -391,9 +391,11 @@ def db_search_products_from_rules(question: str, limit: int = 5) -> Dict[str, An
     """Run raw Vietnamese text through deterministic rules, then catalog SQL."""
     from services.rag_rules import catalog_query, catalog_subtype, detect_category_hint, query_constraints, requested_stock_bounds
     constraints = query_constraints(question)
-    if re.search(r'\b(?:phoi cung|tu van phoi do)\b', fold(question)):
+    from services.rag_rules import missing_context_question
+    clarification = missing_context_question(question)
+    if clarification:
         return {'status':'CLARIFY','found':False,'products':[],
-                'instruction':'Bạn cho mình biết tên mẫu cần phối nhé.'}
+                'instruction':clarification}
     category = detect_category_hint(question) or ""
     fabrics = requested_fabrics(question)
     stock_min, stock_max = requested_stock_bounds(question)

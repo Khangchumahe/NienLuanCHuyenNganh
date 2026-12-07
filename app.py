@@ -644,7 +644,7 @@ def api_ai_chat():
             effective_mode = 'rules' if requested_mode == 'rules' or not llm_available else 'llm'
             if requested_mode == 'llm' and not llm_available:
                 effective_mode = 'rules'
-            cacheable = not history and not any(profile.get(key) not in (None, '', 0) for key in ('height_cm', 'weight_kg')) and not re.search(
+            cacheable = not history and not recent_ids and not product_id and not any(profile.get(key) not in (None, '', 0) for key in ('height_cm', 'weight_kg')) and not re.search(
                 r'(?i)\b(?:ORD-[A-Z0-9-]+|đơn hàng|mã đơn|email|\+?84|0\d{8,})\b', message
             )
             cache_version = catalog_cache_version() if cacheable else None

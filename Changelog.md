@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-07 — Vòng Q: làm rõ tham chiếu và ngữ cảnh trước retrieval
+
+- Thêm quy tắc dùng chung nhận diện tham chiếu thiếu mẫu (mẫu đó, lần trước, ảnh, so sánh tương đối), yêu cầu phối đồ thiếu món gốc và một số câu chọn size thiếu số đo.
+- Dùng chung trong raw retrieval evaluator, rules chatbot và trước bước Gemini. Giữ luồng hiện có khi có ngữ cảnh sản phẩm hoặc số đo; không hỏi thừa với truy vấn catalog độc lập. Không dùng ID/nhãn benchmark để quyết định.
+- Bỏ qua cache câu trả lời chung khi có product_id hoặc recent_product_ids để tránh dùng kết quả thuộc ngữ cảnh khác.
+- Thêm test hồi quy cho câu cần hỏi lại, truy vấn độc lập và mock Gemini. Chưa khẳng định điểm retrieval mới hay điểm held-out/RAGAS cho tới khi có kết quả thực chạy.
+- Không thay đổi frontend, API contract, golden set hoặc báo cáo lịch sử.
+
+## 2026-12-07 — Vòng P: grounding SKU/phối đồ, evidence evaluator và CI
+
+- Commit `31784fb`: ưu tiên lookup SKU chính xác từ câu hỏi, không tìm thay bằng sản phẩm khác; sửa nhận diện tên món gốc khi phối đồ; bổ sung evidence đầy đủ cho RAGAS và trace SKU/chính sách local.
+- Tách cache/checkpoint theo reference, model, embedding, adapter, hash mã nguồn và seed; loại NaN/Inf/boolean khỏi điểm trung bình; thêm 7 test và `docs/RAG_REVIEW_P.md`.
+- Commit `393b87a`: khai báo HTTPX 0.28.1 trong requirements-dev để CI chạy được chốt chặn request thật. GitHub Actions push run 47744105038 thành công.
+- Kết quả người dùng chạy Windows/Python 3.11 ngày 07/12: **426 passed, 26 subtests passed**, 87,69 giây; frontend XSS smoke PASS. Retrieval v4 (182 mẫu): coverage 85,16%, precision rộng 96,13%, recall rộng 49,57%, precision nghiêm ngặt 76,13%, recall nghiêm ngặt 48,23%, clarification 5/22, hỏi thừa 0. Các chỉ số này không đổi so với baseline. Artifact local: `retrieval_v4_20261207_105010_385702.json/.csv` (chưa đưa lên repo).
+- Chưa chạy lại RAGAS/Ollama sau đổi evidence; không tuyên bố điểm generation tăng. Ground truth và artifact cũ giữ nguyên.
+
+## Lộ trình backend/RAG (frontend tích hợp sau)
+
+| Vòng | Phạm vi | Trạng thái tại lần cập nhật |
+| --- | --- | --- |
+| P | SKU, outfit, evidence và evaluator | Kiểm thử chức năng PASS; generation chưa đo lại |
+| Q | Nhận diện câu cần hỏi lại | Đã bổ sung code/test; chờ xác nhận benchmark |
+| R | Retrieval/ranking, ràng buộc catalog | Kế tiếp |
+| S | Kiểm chứng câu trả lời Gemini | Kế hoạch |
+| T | Golden set và phương pháp chấm | Kế hoạch; không chỉnh nhãn để tăng điểm |
+| U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |
+| V | Rà soát backend, bảo mật, tài liệu niên luận | Kế hoạch |
+
+
 ## 2026-11-28 — Vòng O: test Gemini offline và hỏi giới tính khi chọn size
 
 - Củng cố chốt pytest để khóa cấu hình Gemini từ môi trường ngoài suite, tắt dotenv và mặc định chạy rules. Chặn khởi tạo SDK thiếu marker và chặn HTTP, socket/DNS, gRPC thật kể cả test có marker.
