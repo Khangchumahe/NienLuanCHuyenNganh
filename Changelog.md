@@ -2,6 +2,8 @@
 
 ## 2026-12-07 — Demo frontend: Stylist và catalog SQLite (U3.5 tạm dừng)
 
+- Người dùng xác nhận checklist UI Catalog local 2/8: trang chủ hiển thị dữ liệu sản phẩm thật và mở trang chi tiết sản phẩm PASS. Sáu mục chưa xác nhận (không phải FAIL): tổng 150 sản phẩm, lọc 6 danh mục, tìm Oxford, đối chiếu giá/size/SKU/tồn, detail → Stylist và Stylist card → detail. Chưa nhận log npm build/test local hoặc đối chiếu API; chưa merge UI. Giữ nguyên backend/evaluator và checkpoint U3.5.
+
 - Local người dùng xác nhận npm ci thành công (134 packages; audit 2 vulnerabilities, moderate/high Vite/esbuild), Vite 5.4.21 ở 127.0.0.1:5173. Khắc phục ECONNREFUSED bằng chạy Flask cổng 5000. Không nâng major bằng audit fix --force; dev server chỉ localhost, chưa xử lý dependency.
 - DB demo riêng APP_ENV=development, CHATBOT_MODE=rules; ensure_schema rồi seed_products.py --db AURA_DB_PATH --no-html thêm 150 sản phẩm; db_stock_by_sku('DEMO-AO-NAM-01-S') trả Áo Sơ Mi Nam Oxford Đen, Đen, S, 13 chiếc; Flask POST /api/ai/chat 200. HTTP 200 không tự chứng minh mọi nội dung trả lời đúng. Không dùng DB production/eval.
 - Artifact ZIP riêng AURA_UI_Catalog_API.zip (chưa merge GitHub): giữ UI cũ trong source, trang chủ/catalog/detail live, API products/categories/product ID, tìm kiếm/lọc/sắp xếp/phân trang giao diện, giá và biến thể SKU/tồn kho, Stylist link chi tiết và product_id, xử lý lỗi không fallback mock. Giỏ hàng/tài khoản/đặt hàng/runway vẫn prototype, không checkout thật từ catalog. 6 Node unit tests adapter pass, 41 JS/JSX parse không lỗi, ZIP integrity pass; chưa chạy npm build hoặc browser integration thực tế. Dependency lockfile giữ nguyên.
