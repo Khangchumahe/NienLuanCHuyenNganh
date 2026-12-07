@@ -74,8 +74,10 @@ def register_admin_order_routes(app, require_management, require_csrf):
                                        FROM payments WHERE order_id=? ORDER BY id''', (order_id,)).fetchall()
             history = conn.execute('''SELECT id, old_status, new_status, note, changed_at
                                       FROM order_status_history WHERE order_id=? ORDER BY id DESC''', (order_id,)).fetchall()
+            gateway = conn.execute('SELECT provider,state FROM gateway_attempts WHERE order_id=?',(order_id,)).fetchone()
             return jsonify(success=True, order=dict(order), items=[dict(r) for r in items],
-                           payments=[dict(r) for r in payments], history=[dict(r) for r in history])
+                           payments=[dict(r) for r in payments], history=[dict(r) for r in history],
+                           **({'gateway':dict(gateway)} if gateway else {}))
         finally:
             conn.close()
 
@@ -110,6 +112,9 @@ def register_admin_order_routes(app, require_management, require_csrf):
                     f'Không thể chuyển đơn từ {previous} sang {desired}. {guidance}'
                 )), 409
             if desired in ('CANCELLED', 'REFUNDED'):
+                if conn.execute('SELECT 1 FROM gateway_attempts WHERE order_id=?', (order_id,)).fetchone():
+                    conn.rollback()
+                    return jsonify(success=False,error='Đơn sandbox chính thức cần đối soát hoặc hoàn tiền tại nhà cung cấp; chưa hỗ trợ hủy/hoàn tiền tự động.'),409
                 if desired == 'REFUNDED' and previous != 'PAID':
                     conn.rollback()
                     return jsonify(success=False, error='Chỉ đơn đã thanh toán mới được hoàn tiền.'), 409

@@ -7,6 +7,8 @@ on:
       - 'scripts/run_all_tests.py'
       - '.github/workflows/full-regression.yml'
       - 'docs/INTEGRATION_READINESS.md'
+      - 'services/official_gateway.py'
+      - 'gateway_routes.py'
 permissions:
   contents: read
 jobs:

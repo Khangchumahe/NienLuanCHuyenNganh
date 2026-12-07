@@ -575,6 +575,8 @@ def sp_process_payment_webhook(transaction_code, status="SUCCESS", *, customer_u
             }
 
         order_id = payment['order_id']
+        if cursor.execute('SELECT 1 FROM gateway_attempts WHERE order_id=?', (order_id,)).fetchone():
+            return {'success': False, 'error_code': 'CONFLICTING_STATUS', 'error': 'Đơn sandbox chính thức phải đối soát qua nhà cung cấp.', 'http_status': 409}
 
         # Cập nhật bảng payments
         cursor.execute("""
@@ -630,6 +632,7 @@ def expire_pending_orders(now=None):
             LEFT JOIN customer_order_links l ON l.order_id = o.id
             WHERE p.status = 'PENDING' AND o.status = 'PENDING_PAYMENT'
               AND o.created_at <= ?
+              AND NOT EXISTS (SELECT 1 FROM gateway_attempts a WHERE a.order_id=o.id)
         """, (cutoff,)).fetchall()
     finally:
         conn.close()

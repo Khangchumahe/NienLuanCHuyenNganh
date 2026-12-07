@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 — Official sandbox candidate: QR, hosted checkout và đối soát
+
+- Baseline 963e9c6: CI frontend/backend/browser đều PASS. Theo yêu cầu user, thêm gateway MoMo captureWallet và ZaloPay v2 create/query, sandbox host cố định, opt-in development, merchant env riêng, HTTPS callback/return, không production. QR tạo SVG cục bộ từ dữ liệu nhà cung cấp; thiếu QR thì chỉ hiện hosted checkout. Không fake QR/PAID. Migration 009 gateway_attempts + trigger, atomic settle, bảo vệ stock khỏi simulator/cancel/expiry/refund; trạng thái không rõ giữ khóa để đối soát (chưa hỗ trợ release/refund provider). React có vùng sandbox riêng và link redirect, query thủ công; simulator vẫn hoạt động cho đơn chưa mở gateway. Tests mock transport, không dùng credentials thật; chưa có merchant/tunnel và live sandbox evidence. Chờ CI, không merge hoặc sửa backend frozen/checkpoint.
+
 ## 2026-12-08 — UX checkout: tìm lại đơn chờ khi rời thanh toán
 
 - CI 51d9ae9 backend 47877769303, browser 47877769097, full 47877769049 đều success. User xác nhận Gemini preflight văn bản 2xx 1/1 trên local, chưa xác minh toàn bộ tool calling. User báo giỏ về 0 khi điều hướng từ order/payment sang catalog. Kiểm tra CheckoutPage: consumeCheckout chạy sau API xác nhận tạo đơn, không do catalog. Ảnh có transaction 374.000đ. Không khôi phục cart tự động hoặc tạo đơn trùng, không sửa DB/stock.

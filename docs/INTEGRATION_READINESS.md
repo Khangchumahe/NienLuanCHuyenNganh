@@ -59,3 +59,5 @@ Thanh toán: nếu API GET /api/customer/orders/:id thiếu payment, kiểm tra 
 Demo Stylist: 10 tình huống mới, chuỗi size 150kg → nam → 190cm, reset_context, recent IDs; test rules không phải kết quả Gemini. Bật GEMINI_API_KEY và CHATBOT_MODE=auto ở PowerShell chạy Flask, kiểm tra evaluation/diagnose_gemini.py --max-calls 1 --stop-on-error. Chưa xác nhận CI mới, backend frozen không đổi.
 
 CI 06b997b: browser/frontend PASS, backend/full FAIL một regression về đổi chủ đề. Bản sửa tiếp theo chặn quét xuyên chủ đề, giữ test cũ; chờ CI mới.
+
+Official sandbox candidate: xem docs/OFFICIAL_PAYMENT_SANDBOX.md. Chưa xác minh live merchant; không ghi nhận là nghiệm thu.

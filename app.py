@@ -808,6 +808,9 @@ register_customer_routes(
 
 
 
+from gateway_routes import register_gateway_routes
+register_gateway_routes(app, require_login, require_customer_payment)
+
 from product_social import register_product_social
 register_product_social(app, require_login, require_csrf, current_user)
 

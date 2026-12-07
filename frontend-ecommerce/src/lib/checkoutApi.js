@@ -60,7 +60,7 @@ export async function readOrder(id,options={}) {
   const data=await request('/api/customer/orders/'+id,options);
   const o=data?.order;
   if(!o||o.id!==id||!isCode(o.order_code,'ORD')||typeof o.status!=='string'||!amount(o.total_amount)||!Array.isArray(data.items)||!Array.isArray(data.history))throw new CheckoutError('Phản hồi chi tiết đơn không hợp lệ.');
-  return {order:o,items:data.items,history:data.history,...(Object.prototype.hasOwnProperty.call(data,'payment')?{payment:data.payment}:{})};
+  return {order:o,items:data.items,history:data.history,...(Object.prototype.hasOwnProperty.call(data,'payment')?{payment:data.payment}:{}),...(data.gateway?{gateway:data.gateway}:{})};
 }
 // Persistent browser marker is NOT server-side idempotency. It survives reload,
 // contains no identity or payment details, and never causes an automatic retry.

@@ -4,12 +4,14 @@ import {readOrder} from '../lib/checkoutApi';
 import {isProductId,formatVnd} from '../lib/catalogApi';
 import {Link} from '../lib/router';
 import PaymentPanel from './PaymentPanel';
+import GatewayPanel from './GatewayPanel';
 export default function CheckoutOrder({params}){
   const {user,csrfToken,busy:authBusy}=useAuth();
   const id=isProductId(params.id)?Number(params.id):null;
   const [revision,setRevision]=useState(0);
   const [state,setState]=useState(null);
   const [paymentBusy,setPaymentBusy]=useState(false);
+  const [gatewayBusy,setGatewayBusy]=useState(false);
   const [notice,setNotice]=useState(null);
   const reload=()=>setRevision(n=>n+1);
   useEffect(()=>{
@@ -30,8 +32,9 @@ export default function CheckoutOrder({params}){
       {current.data.history.length?current.data.history.map((h,i)=><p key={i} className="mt-2 text-sm">{h.changed_at} · {h.old_status??'—'} → {h.new_status}</p>):<p className="mt-2 text-sm">Chưa có bản ghi thay đổi trạng thái.</p>}
     </section>}
     {notice?.id===id&&notice?.uid===user?.id&&<p role="status" className="mt-4 text-sm">{notice.text}</p>}
-    {current?.data?.order.status==='PENDING_PAYMENT'&&user?.role==='CUSTOMER'&&<PaymentPanel key={id+':'+user.id+':'+revision} data={current.data} csrfToken={csrfToken} authBusy={authBusy} onBusy={setPaymentBusy} onResult={text=>setNotice({id,uid:user.id,text})} onReload={reload}/>}
-    <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={paymentBusy} onClick={reload}>Đọc lại</button><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
+    {current?.data?.order.status==='PENDING_PAYMENT'&&user?.role==='CUSTOMER'&&<GatewayPanel key={id+':'+user.id} order={current.data.order} csrfToken={csrfToken} authBusy={authBusy||paymentBusy} onBusy={setGatewayBusy} onReload={reload}/>}
+    {current?.data?.order.status==='PENDING_PAYMENT'&&!current.data.gateway&&user?.role==='CUSTOMER'&&<PaymentPanel key={id+':'+user.id+':'+revision} data={current.data} csrfToken={csrfToken} authBusy={authBusy||gatewayBusy} onBusy={setPaymentBusy} onResult={text=>setNotice({id,uid:user.id,text})} onReload={reload}/>}
+    <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={paymentBusy||gatewayBusy} onClick={reload}>Đọc lại</button><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
     <p className="mt-4 text-xs">Trạng thái được đọc trực tiếp từ SQLite. Thanh toán và hủy qua API có kiểm tra quyền sở hữu; không tự cập nhật trạng thái tại React.</p>
   </div>;
 }
