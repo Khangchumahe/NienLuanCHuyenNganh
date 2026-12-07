@@ -109,11 +109,18 @@ def missing_context_question(question, *, has_product_context=False, has_measure
     A standalone catalog search (including price, size or color filters) is not
     inherently ambiguous. Conversation callers may supply already known context.
     """
-    text = " ".join(re.findall(r"[^\W_]+", fold(question)))
+    # Preserve the distinction between red (đỏ) and a demonstrative (đó)
+    # before removing Vietnamese diacritics. Unaccented "mau do" is
+    # ambiguous, so an explicit color phrase should keep the search path.
+    normalized = unicodedata.normalize("NFC", str(question or "")).casefold()
+    normalized = re.sub(r"\bđỏ\b", "redcolor", normalized)
+    normalized = re.sub(r"\bmàu\s+đó\b", "mau kia", normalized)
+    text = " ".join(re.findall(r"[^\W_]+", fold(normalized)))
     if not text or ORDER_CODE.search(question) or re.search(r"\b(?:sku|ma)\s+[a-z0-9]+(?:-[a-z0-9]+)+\b", fold(question)):
         return None
     if not has_product_context:
-        if _UNRESOLVED_REFERENCE.search(text):
+        reference_text = re.sub(r"\bmau do\b", "redcolor", text) if not re.search(r"\bmẫu\s+đó\b", normalized) else text
+        if _UNRESOLVED_REFERENCE.search(reference_text):
             return "Bạn đang nói tới mẫu nào ạ? Bạn gửi tên sản phẩm hoặc chọn lại mẫu để mình kiểm tra đúng nhé."
         if _GENERIC_OUTFIT.search(text) or re.search(r"\bphoi (?:cung|voi)\b.*\b(?:co san|dang mac)\b", text):
             return "Bạn muốn phối cùng món đồ nào, hoặc mặc vào dịp nào ạ?"
