@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — Mốc frontend tích hợp UI.6.4–UI.8: CI xanh
+
+- Tại 266e9a1, CI backend 47854393559, frontend 47854393410, Browser E2E 47854393328, Full Regression 47854393420 đều success. Đọc log Full Regression: 532 pytest + 26 subtests PASS (37.04s), compile 129 tracked Python, Node 80/80, offline/dry-run PASS, build/E2E 16/16, 0 runner errors, 6/6 stages PASS. CI browser riêng xác nhận review 4.335s, dashboard/system 1.127s, staff order 2.123s, admin catalog/inventory 2.305s, responsive smoke 0.645s. Giữ lịch sử lỗi và bản sửa trước; các kịch bản chính UI.6.4/UI.7 đã xác nhận, UI.8 đạt gate CI tự động; Windows tổng hợp cuối đợt và review UX/production vẫn chưa thực hiện. Không yêu cầu local từng stage.
+- Bản source đã kiểm thử: 266e9a1; commit này chỉ cập nhật Changelog. Báo cáo tiến độ dùng số liệu CI mới, không quy đổi thành thực nghiệm LLM. U3.5 vẫn tạm dừng tại phiên 4, cần checkpoint/JSON local và preflight provider; V chỉ rà soát sơ bộ, UI.9 chưa merge. Main 4ae13be và development 84af61e không đổi, không ghi vào DB/eval artifacts của người dùng.
+
 ## 2026-12-07 — UI.8: kiểm tra lại E2E và mốc tổng hợp
 
 - CI 1c8ef29: backend/Node PASS, E2E 13/15 (review số sao và category exact label timeout); CI 4f402fc backend 47853726900, frontend 47853726907 PASS, E2E 47853726892 14/16. Dashboard/reindex, staff order, admin catalog/inventory đều PASS. Review đã tạo thành công 4/5 nhưng locator nhận xét sau reload không tìm thấy; thêm aria-label tường minh, giữ assert own_review và sửa/xóa. Mobile catalog/login/detail/stylist đi qua; dashboard timeout sau login fixture qua API trong app đã mount anonymous; reload session trước điều hướng, kiểm tra số liệu và overflow. Chưa xác nhận PASS mới. Giữ nguyên lịch sử FAIL, không sửa backend.
