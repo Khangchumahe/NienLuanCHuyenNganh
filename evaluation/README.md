@@ -129,3 +129,7 @@ Pilot 9 mẫu (mỗi group 1 mẫu), sau khi kiểm thử và đánh giá trace:
     python evaluation/run_generation_eval.py --golden-set evaluation/results/cohort_t2/golden_unique.jsonl --mode auto --judge ollama --sample 9 --judge-verified-templates --stop-on-gemini-quota --max-llm-calls 140 --allow-partial --rpm 10 --results-dir evaluation/results/u3_pilot9 --dry-run
 
 Bỏ --dry-run khi chủ động chạy. Khi cần tiếp tục, giữ nguyên source/timeout/model/cohort và thư mục, thêm --resume. Cap 140 là chung Gemini/Ollama mỗi phiên, không bảo đảm đủ cho mọi metric; không tự đổi khóa để vượt quota. Đọc coverage, lỗi và source riêng; báo cáo pilot không phải held-out. Nếu muốn thay judge/timeout, dùng thư mục mới. Không gộp diagnostic vào smoke.
+
+## 16. Regression từ pilot 9 nhóm (U3.2)
+
+Pilot cho thấy faithfulness=1 vẫn có thể trả sai intent (store_policy-01), và followup-01 có thể suy diễn mẫu/size. Hai ca được bổ sung regression offline, không sửa nhãn/điểm. Route chính sách đổi trả tường minh dùng policy config, verifier render fact; câu hỏi nối tiếp chưa xác định mẫu phải hỏi lại. Clarification local vẫn không nằm trong cohort LLM/verified template, báo số chưa chấm và rà behavior riêng. Order lookup cần fixture ownership; từ chối đúng không nhất thiết có RAGAS cao. Chạy pytest trước, không dùng checkpoint U3.1 với source mới. Chưa chạy full cohort.

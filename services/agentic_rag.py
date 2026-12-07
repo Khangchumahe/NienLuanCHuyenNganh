@@ -111,6 +111,7 @@ Không tự bịa giá, màu, size, số lượng tồn, chất liệu, tên s�
 Sản phẩm, giá, size và màu còn hàng chỉ được khẳng định nếu có trong phần dữ liệu cửa hàng.
 Nếu dữ liệu nói không có mẫu hợp chính xác, nói rõ điều đó rồi mới nêu lựa chọn gần nhất nếu có.
 Khi verified_stock chứa SKU, trả lời đúng SKU và tồn kho từ variants; không thay bằng mẫu khác.
+Không suy diễn hết hàng hoặc hết size từ sizes_in_stock rỗng trong kết quả tìm kiếm; cần kết quả kiểm tra đúng biến thể hoặc hỏi lại mẫu.
 Khi outfit có found=false hoặc không có products, không bịa món phối đang có tại cửa hàng.
 Nếu dữ liệu có size_note, giải thích ngắn gọn rằng size đó là gợi ý gần nhất theo bảng size.
 Tôn trọng hồ sơ khách và toàn bộ ngữ cảnh. Không hỏi lại thông tin đã có.
@@ -851,6 +852,24 @@ class AgenticRAGEngine:
             return {"intent": "STOCK_CHECK", "outcome": status, "parameters": params,
                     "answer_context": {"verified_stock": result}, "products": [], "retrieved_chunks": [],
                     "tool_calls_executed": [{"name": "db_stock_by_sku", "args": {"sku": code}, "result": result}]}
+
+        # Explicit public return-policy questions must not depend on the
+        # model correctly choosing a routing label. Do not override security
+        # requests, order ownership checks or exact-SKU lookup.
+        normalized = " ".join(re.findall(r"[^\W_]+", fold(query)))
+        explicit_return_policy = re.search(
+            r"\b(?:chinh sach doi tra|chinh sach tra hang|chinh sach doi hang|return policy)\b",
+            normalized,
+        )
+        if (explicit_return_policy and not INTERNAL_REQUEST.search(normalized)
+                and not SENSITIVE_CARD.search(fold(query)) and not ORDER_CODE.search(query)):
+            facts = store_answer(normalized, "")
+            if facts:
+                return {"intent": "STORE_POLICY", "outcome": "OK", "parameters": params,
+                        "answer_context": {"verified_policy": facts}, "products": [],
+                        "retrieved_chunks": [],
+                        "tool_calls_executed": [{"name": "store_answer", "args": {},
+                                                  "result": {"verified_policy": facts}}]}
 
         if intent in ("out_of_scope", "outside_scope"):
             return {"intent": "OUT_OF_SCOPE", "outcome": "OUT_OF_SCOPE",

@@ -134,6 +134,10 @@ def _has_named_price_conflict(answer, products):
 def verify_catalog_answer(answer, evidence):
     """Return text and non-sensitive provenance; no network or second model call."""
     context = evidence.get("answer_context") or {}
+    policy = context.get("verified_policy")
+    if (evidence.get("intent") == "STORE_POLICY" and evidence.get("outcome") == "OK"
+            and isinstance(policy, str) and policy.strip()):
+        return policy, {"status": "replaced", "reasons": ["verified_policy_template"]}
     stock = context.get("verified_stock")
     if isinstance(stock, dict) and stock.get("sku"):
         # Exact SKU lookup is fully structured; render the authoritative fact

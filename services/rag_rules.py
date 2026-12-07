@@ -94,6 +94,7 @@ _REFERENCE_WORD = r"(?:nay|do|kia|ay|hom bua|hom truoc|ben trai|ben phai)"
 _UNRESOLVED_REFERENCE = re.compile(
     rf"\b(?:{_REFERENCE_NOUN}(?: (?:ao|quan|dam|vay|mau|chiec|cai))? {_REFERENCE_WORD}|"
     r"(?:mau|ao|quan|dam|vay|chiec) (?:minh|em|toi|ban) (?:vua|da|dang) (?:xem|chon|noi|hoi)|"
+    r"(?:mau|cai|chiec|ao|quan|dam|vay|bo|mon) (?:ban )?vua (?:goi y|gioi thieu)|"
     r"(?:hom truoc|hom bua|lan truoc|luc nay|vua roi|trong anh|trong hinh|trong hai mau|giua hai mau)|"
     r"(?:re|vua tien|dat|ngan|dai) hon nua)\b"
 )
