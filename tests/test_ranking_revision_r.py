@@ -61,3 +61,17 @@ def test_raw_constraints_override_wrong_analysis(catalog):
                    for v in item["variants"])
     assert result["parameters"]["color"] == "đen"
     assert result["parameters"]["size"] == "S"
+
+
+def test_profile_retains_explicit_facts_for_generation_and_next_turn():
+    from services.agentic_rag import _merge_customer_profile
+    profile = _merge_customer_profile(
+        "Tìm áo sơ mi nam cotton màu đen size S dưới 500k",
+        {}, {"gender": "nữ", "product_type": "quần", "material": "polyester",
+             "color": "trắng", "size": "XL", "max_price": 1000000})
+    assert profile["gender"] == "nam"
+    assert profile["product_type"] == "áo sơ mi"
+    assert profile["material"] == "cotton"
+    assert profile["size"] == "S"
+    assert profile["color"] == "đen"
+    assert profile["max_price"] == 500000

@@ -4,7 +4,7 @@
 
 - Tách pool SQL nội bộ tối đa 150 nhóm ứng viên khỏi tool public tối đa 5. Rerank TF-IDF/cosine trước khi chọn Top-3, có tie-break ID ổn định; ghi số ứng viên và số kết quả thật trong evidence. Không tăng số thẻ frontend.
 - Ưu tiên ràng buộc giới tính, loại đồ, subtype, màu, size, số đo, chất liệu và ngân sách nêu rõ ở câu mới nhất thay vì suy đoán sai của model. Dùng cùng bộ lọc cho fallback size gần nhất, không nới giới hạn giá/chất liệu.
-- Thêm hồi quy cho candidate pool và model phân tích sai. Chưa đo chất lượng sau R1; retrieval v4 hiện đánh giá raw SQL rules, không trực tiếp đo rerank Gemini. Cần benchmark riêng luồng production (R2). Không sửa nhãn hoặc số liệu cũ.
+- Đồng bộ ưu tiên ràng buộc explicit vào cả hồ sơ hội thoại để lượt sau và prompt generation không mang giá trị mâu thuẫn. Thêm hồi quy cho candidate pool và model phân tích sai. Chưa đo chất lượng sau R1; retrieval v4 hiện đánh giá raw SQL rules, không trực tiếp đo rerank Gemini. Cần benchmark riêng luồng production (R2). Không sửa nhãn hoặc số liệu cũ.
 - Giữ nguyên frontend, database schema, public tool signature và nhánh khác.
 
 ## 2026-12-07 — Vòng Q: làm rõ tham chiếu và ngữ cảnh trước retrieval

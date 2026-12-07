@@ -177,15 +177,18 @@ def _merge_customer_profile(message, existing=None, analysis=None):
         if key in _PROFILE_FIELDS and value not in (None, "", 0)
     }
     constraints = query_constraints(message)
+    explicit = {}
     for source, target in (("height", "height_cm"), ("weight", "weight_kg"),
                            ("size", "size"), ("color", "color"),
                            ("max_price", "max_price")):
         value = constraints.get(source)
         if value not in (None, ""):
+            explicit[target] = value
             profile[target] = value
     gender = _detect_gender(message)
     if gender:
-        profile["gender"] = "nữ" if fold(gender) in ("nu", "nữ") else "nam"
+        explicit["gender"] = "nữ" if fold(gender) in ("nu", "nữ") else "nam"
+        profile["gender"] = explicit["gender"]
     category = _detect_category_hint(message)
     if category:
         profile["product_type"] = "áo sơ mi" if category == "sơ mi" else category
@@ -197,8 +200,13 @@ def _merge_customer_profile(message, existing=None, analysis=None):
         ("hằng ngày", ("hang ngay", "dao pho", "di choi")),
     ):
         if any(alias in folded for alias in aliases):
+            explicit["occasion"] = occasion
             profile["occasion"] = occasion
             break
+    fabrics = requested_fabrics(message)
+    if fabrics:
+        explicit["material"] = " ".join(fabrics)
+        profile["material"] = explicit["material"]
     if analysis:
         for key in _PROFILE_FIELDS:
             value = analysis.get(key)
@@ -210,6 +218,9 @@ def _merge_customer_profile(message, existing=None, analysis=None):
                 profile["gender"] = "unisex"
             else:
                 profile["gender"] = "nữ" if normalized_gender in ("nu", "female", "woman") else "nam"
+        if category and _detect_category_hint(str(profile.get("product_type") or "")) != category:
+            profile["product_type"] = "áo sơ mi" if category == "sơ mi" else category
+        profile.update(explicit)
     return profile
 
 
