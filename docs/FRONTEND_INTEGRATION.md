@@ -37,3 +37,5 @@ U3.5 được giữ nguyên và tiếp tục độc lập trên chatgpt/developm
 
 - Frontend CI: Node 24, `npm ci`, `node --test tests/*.test.mjs`, `npm run build`. Workflow kiểm tra compile và adapter, không thay thế kiểm thử trình duyệt với Flask.
 - Local: giữ Flask rules + DB demo đã seed, chạy Vite từ `D:\NienLuan_frontend\frontend-ecommerce`. Xóa từ khóa tìm kiếm trước khi lọc từng danh mục (kỳ vọng 25 sản phẩm mỗi nhóm, tổng 150). Chọn Oxford Đen size S, nhấn Hỏi Stylist, kiểm tra product_id và câu hỏi SKU được điền, gửi và đối chiếu 13 chiếc. Mở cuộc tư vấn mới, hỏi tìm áo sơ mi nam dưới 500k, mở thẻ gợi ý, đối chiếu ID và tên ở trang chi tiết. Ghi rõ PASS/FAIL/chưa xác nhận; không suy ra PASS từ mã nguồn.
+
+UI.2: local 10/10 PASS theo xác nhận người dùng; CI frontend 47829877080, backend 47829876962 PASS. Chuyển UI.3, chưa merge.

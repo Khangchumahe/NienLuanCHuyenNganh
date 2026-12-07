@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07 — UI.2 hoàn tất kiểm thử
+
+- Người dùng xác nhận 10/10 PASS local: trang chủ thật, 150 sản phẩm, lọc đủ 6 danh mục, tìm Oxford, chi tiết, giá/size/SKU/tồn, detail → Stylist, Stylist → detail, Node adapter tests và npm build. Không suy rộng thành kiểm thử toàn hệ thống. GitHub Frontend CI 47829877080 và backend CI 47829876962 đều PASS tại f060c6a. UI.2 hoàn tất; bắt đầu UI.3 auth thật trên chatgpt/frontend. Backend/evaluator/checkpoint và main giữ nguyên.
+
 ## 2026-12-07 — UI.2: xác nhận import và bổ sung CI frontend
 
 - Đối chiếu remote `bda3829`: 73 file frontend + Changelog đã push thành công (74 files, 10570 insertions theo log local), so với backend `84af61e` chỉ thêm frontend, tài liệu và script import. CI backend run 47829575208 PASS. Main và chatgpt/development không đổi. Cảnh báo LF/CRLF và unreachable loose objects không làm thất bại push; không prune.
