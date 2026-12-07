@@ -1,10 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react';
 import { getProduct } from '../data/products';
-import { DEMO_EMAIL, DEMO_USER, newUser, tierFor } from '../data/user';
 import { priceOrder } from '../lib/pricing';
-import { fmtDate } from '../lib/text';
 
-const STORAGE_KEY = 'aura-fashion:v2-vi';
+const STORAGE_KEY = 'aura-fashion:v3-ui3';
 
 const initialState = {
   cart: [],        // [{ key, id, size, color, qty }]
@@ -18,14 +16,14 @@ const initialState = {
 function load() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...initialState, ...JSON.parse(raw) } : initialState;
+    const data = raw ? JSON.parse(raw) : {};
+    return { ...initialState, cart: Array.isArray(data.cart) ? data.cart : [], wishlist: Array.isArray(data.wishlist) ? data.wishlist : [], promo: null, delivery: 'courier' };
   } catch {
     return initialState;
   }
 }
 
 const lineKey = (id, size, color) => `${id}|${size ?? '-'}|${color ?? '-'}`;
-const today = () => fmtDate();
 
 function reducer(state, a) {
   switch (a.type) {
@@ -49,36 +47,6 @@ function reducer(state, a) {
       return { ...state, delivery: a.id };
     case 'WISH':
       return { ...state, wishlist: state.wishlist.includes(a.id) ? state.wishlist.filter((x) => x !== a.id) : [...state.wishlist, a.id] };
-    case 'LOGIN':
-      return { ...state, user: a.user };
-    case 'LOGOUT':
-      return { ...state, user: null };
-    case 'USER_PATCH':
-      return state.user ? { ...state, user: { ...state.user, ...a.patch } } : state;
-    case 'REDEEM': {
-      const u = state.user;
-      if (!u || u.points < a.reward.cost) return state;
-      return {
-        ...state,
-        user: {
-          ...u,
-          points: u.points - a.reward.cost,
-          redeemed: [...u.redeemed, a.reward.id],
-          ledger: [{ id: `l${Date.now()}`, date: today(), label: `Đã đổi — ${a.reward.name}`, pts: -a.reward.cost }, ...u.ledger],
-        },
-      };
-    }
-    case 'ORDER': {
-      const u = state.user;
-      const user = u
-        ? {
-            ...u,
-            points: u.points + a.order.earned,
-            ledger: [{ id: `l${Date.now()}`, date: today(), label: `Mua hàng ${a.order.id}`, pts: a.order.earned }, ...u.ledger],
-          }
-        : u;
-      return { ...state, orders: [a.order, ...state.orders], cart: [], promo: null, user };
-    }
     default:
       return state;
   }
@@ -92,7 +60,8 @@ export function StoreProvider({ children }) {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({cart: state.cart, wishlist: state.wishlist}));
+      window.localStorage.removeItem('aura-fashion:v2-vi');
     } catch {
       /* private mode / quota → bỏ qua, ứng dụng vẫn chạy trong bộ nhớ */
     }
@@ -104,8 +73,8 @@ export function StoreProvider({ children }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
   }, []);
 
-  const user = state.user;
-  const tier = user ? tierFor(user.points) : null;
+  // Prototype commerce is isolated from the real AuthProvider session.
+  const tier = null;
 
   const pricing = useMemo(
     () => priceOrder(state.cart, { rate: tier?.rate ?? 0, tier: tier?.id ?? 0, promo: state.promo, deliveryId: state.delivery }),
@@ -129,46 +98,8 @@ export function StoreProvider({ children }) {
         dispatch({ type: 'WISH', id });
         toast(had ? 'Đã bỏ khỏi danh sách yêu thích' : 'Đã lưu vào bộ sưu tập riêng của bạn');
       },
-      /** Đăng nhập demo: email demo → hồ sơ đầy đủ; email khác → hồ sơ mới */
-      login: ({ email, name }) => {
-        const isDemo = email.trim().toLowerCase() === DEMO_EMAIL;
-        dispatch({ type: 'LOGIN', user: isDemo ? DEMO_USER : newUser({ name, email: email.trim() }) });
-      },
-      logout: () => {
-        dispatch({ type: 'LOGOUT' });
-        toast('Bạn đã đăng xuất');
-      },
-      updateUser: (patch) => dispatch({ type: 'USER_PATCH', patch }),
-      redeem: (reward) => {
-        if (!user || user.points < reward.cost) {
-          toast('Bạn chưa đủ điểm cho phần quà này');
-          return false;
-        }
-        dispatch({ type: 'REDEEM', reward });
-        toast(`Đã thêm ${reward.name} vào kho quà của bạn`);
-        return true;
-      },
-      placeOrder: ({ paymentId, address }) => {
-        const id = `AUR-${Math.floor(100000 + Math.random() * 899999)}-VN`;
-        const order = {
-          id,
-          placedAt: new Date().toISOString(),
-          lines: state.cart,
-          rate: tier?.rate ?? 0,
-          tier: tier?.id ?? 0,
-          promo: state.promo,
-          deliveryId: state.delivery,
-          paymentId,
-          address,
-          total: pricing.total,
-          earned: Math.round(pricing.total - pricing.vat),
-          clientName: user?.name ?? 'Khách',
-        };
-        dispatch({ type: 'ORDER', order });
-        return order;
-      },
     }),
-    [state.cart, state.wishlist, state.promo, state.delivery, tier, pricing.total, pricing.vat, user, toast],
+    [state.wishlist, toast],
   );
 
   const value = useMemo(

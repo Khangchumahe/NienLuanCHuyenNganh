@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, Apple, Eye, EyeOff, Fingerprint, Scissors, Sparkles, Ticket } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Scissors, Sparkles, Ticket } from 'lucide-react';
 import { Link, Redirect } from '../lib/router';
-import { useStore } from '../context/StoreContext';
-import { DEMO_EMAIL } from '../data/user';
+import { useAuth } from '../context/AuthContext';
+import { safeNext } from '../lib/authApi';
 
 const PRIVILEGES = [
   [Ticket, 'Trunk show riêng tư', 'Ưu tiên tiếp cận các mẫu sàn diễn đánh số và đặt hàng trước.'],
@@ -10,23 +10,24 @@ const PRIVILEGES = [
   [Scissors, 'May đo cùng quản gia', 'Hẹn thử đồ tận nơi trên toàn quốc và chỉnh sửa may đo.'],
 ];
 
-/** Chỉ cho phép quay lại đường dẫn nội bộ (chống open-redirect) */
-const safeNext = (n) => (n && n.startsWith('/') && !n.startsWith('//') ? n : '/account');
-
 export default function LoginPage({ query }) {
-  const { user, login, toast } = useStore();
+  const { user, status, busy, error, login, register: createAccount, refresh } = useAuth();
   const next = safeNext(query?.next);
 
   const [mode, setMode] = useState('signin'); // 'signin' | 'register'
   const [name, setName] = useState('');
-  const [email, setEmail] = useState(DEMO_EMAIL);
-  const [password, setPassword] = useState('aura2025');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
-  const [remember, setRemember] = useState(true);
+  const [phone, setPhone] = useState('');
+  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useState('');
   const [errors, setErrors] = useState({});
-  const [loading, setLoading] = useState(false);
+  const loading = busy;
 
   // Đã đăng nhập (kể cả vừa đăng nhập xong) → chuyển về trang trước đó
+  if (status === 'loading') return <p className="shell py-12" role="status">Đang kiểm tra phiên đăng nhập…</p>;
+  if (status === 'error') return <div className="shell py-12"><p role="alert">{error}</p><button onClick={refresh} className="btn-outline mt-4">Thử lại</button></div>;
   if (user) return <Redirect to={next} />;
 
   const register = mode === 'register';
@@ -34,39 +35,31 @@ export default function LoginPage({ query }) {
   const switchMode = (m) => {
     setMode(m);
     setErrors({});
-    if (m === 'register') { setEmail(''); setPassword(''); }
-    else { setEmail(DEMO_EMAIL); setPassword('aura2025'); }
+    setPassword(''); setNotice(''); setFailure('');
   };
 
   const validate = () => {
     const e = {};
     if (register && name.trim().length < 2) e.name = 'Vui lòng cho chúng tôi biết tên của bạn.';
     if (!/^\S+@\S+\.\S+$/.test(email)) e.email = 'Vui lòng nhập địa chỉ email hợp lệ.';
-    if (password.length < (register ? 8 : 6)) e.password = `Mật khẩu phải có ít nhất ${register ? 8 : 6} ký tự.`;
+    if (!password || (register && password.length < 8) || password.length > 1024) e.password = register ? 'Mật khẩu từ 8 đến 1024 ký tự.' : 'Vui lòng nhập mật khẩu hợp lệ.';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  const submit = (ev) => {
+  const submit = async (ev) => {
     ev.preventDefault();
-    if (!validate()) return;
-    setLoading(true);
-    // Giả lập độ trễ mạng; khi có API thật: await api.login(...) rồi gọi login(user)
-    setTimeout(() => {
-      login({ email, name });
-      toast(register ? 'Chào mừng đến AURA FASHION — đã cộng 500 điểm vào tài khoản' : 'Chào mừng bạn quay lại AURA FASHION');
-    }, 600);
-  };
-
-  const quick = (label) => {
-    toast(`Đăng nhập bằng ${label} (demo)`);
-    login({ email: DEMO_EMAIL });
-  };
-
-  const forgot = () => {
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErrors({ email: 'Hãy nhập email trước, rồi mới yêu cầu đặt lại mật khẩu.' });
-    setErrors({});
-    toast(`Đã gửi liên kết đặt lại mật khẩu tới ${email}`);
+    if (loading || !validate()) return;
+    setFailure(''); setNotice('');
+    try {
+      if (register) {
+        await createAccount({email, password, name, phone});
+        setMode('signin'); setPassword(''); setNotice('Đã tạo tài khoản. Vui lòng đăng nhập bằng mật khẩu vừa đăng ký.');
+      } else {
+        await login({email, password});
+        setPassword('');
+      }
+    } catch (err) { setFailure(err.message); }
   };
 
   return (
@@ -98,7 +91,7 @@ export default function LoginPage({ query }) {
           </div>
 
           <div className="relative">
-            <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.25em] text-orange-200">Đặc quyền thành viên</p>
+            <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.25em] text-orange-200">Tính năng giao diện (prototype)</p>
             <ul className="space-y-4">
               {PRIVILEGES.map(([Icon, t, d]) => (
                 <li key={t} className="flex gap-4 rounded-lg bg-white/5 p-4">
@@ -114,50 +107,37 @@ export default function LoginPage({ query }) {
         <section className="flex flex-col justify-center p-14">
           <div className="mb-8 flex rounded-lg bg-stone-100 p-1" role="tablist">
             {[['signin', 'Đăng nhập'], ['register', 'Tạo tài khoản']].map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => switchMode(id)} className={`flex-1 rounded-md py-2.5 text-center text-xs font-semibold uppercase tracking-wider transition ${mode === id ? 'bg-white text-stone-900 shadow-soft' : 'text-zinc-700 hover:text-stone-900'}`}>
+              <button key={id} type="button" role="tab" aria-selected={mode === id} disabled={loading} onClick={() => switchMode(id)} className={`flex-1 rounded-md py-2.5 text-center text-xs font-semibold uppercase tracking-wider transition ${mode === id ? 'bg-white text-stone-900 shadow-soft' : 'text-zinc-700 hover:text-stone-900'}`}>
                 {label}
               </button>
             ))}
           </div>
 
           <h1 className="display text-4xl">{register ? 'Gia nhập AURA FASHION' : 'Chào mừng đến AURA FASHION'}</h1>
-          <p className="mt-2 text-sm leading-6 text-zinc-700">{register ? 'Yêu cầu tài khoản AURA FASHION và nhận 500 điểm chào mừng.' : 'Xác thực danh tính khách hàng để xem các tuyển chọn riêng của bạn.'}</p>
+          <p className="mt-2 text-sm leading-6 text-zinc-700">{register ? 'Tạo tài khoản khách hàng thử nghiệm trong SQLite.' : 'Đăng nhập bằng tài khoản đã đăng ký với Flask.'}</p>
 
-          <div className="mt-7 grid grid-cols-3 gap-3">
-            <button type="button" onClick={() => quick('Apple')} className="btn-outline !normal-case !tracking-normal !text-sm !font-medium"><Apple className="size-4" /> Apple</button>
-            <button type="button" onClick={() => quick('Google')} className="btn-outline !normal-case !tracking-normal !text-sm !font-medium"><span className="font-semibold">G</span> Google</button>
-            <button type="button" onClick={() => quick('Passkey')} className="btn-outline !normal-case !tracking-normal !text-sm !font-medium"><Fingerprint className="size-4" /> Passkey</button>
-          </div>
-
-          <div className="my-6 flex items-center gap-4"><span className="h-px flex-1 bg-stone-200" /><span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-700">Hoặc dùng tài khoản</span><span className="h-px flex-1 bg-stone-200" /></div>
-
-          <form onSubmit={submit} noValidate className="space-y-5">
+          <p className="mt-5 text-xs text-stone-600">Chỉ hỗ trợ email và mật khẩu. Chưa hỗ trợ OAuth, Passkey, ghi nhớ dài hạn hoặc đặt lại mật khẩu.</p>
+          {notice && <p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}
+          {failure && <p role="alert" className="mt-3 text-sm text-red-800">{failure}</p>}
+          <form onSubmit={submit} noValidate className="mt-6 space-y-5">
             {register && (
               <Field label="Họ và tên" error={errors.name}>
                 <input className="field" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Nguyễn Minh Anh" aria-invalid={!!errors.name} />
               </Field>
             )}
             <Field label="Địa chỉ email" error={errors.email}>
-              <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="name@aurafashion.vn" aria-invalid={!!errors.email} />
+              <input maxLength={254} className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="name@aurafashion.vn" aria-invalid={!!errors.email} />
             </Field>
             <Field label="Mật khẩu" error={errors.password}>
               <div className="relative">
-                <input className="field pr-11" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={register ? 'new-password' : 'current-password'} placeholder="••••••••" aria-invalid={!!errors.password} />
+                <input maxLength={1024} className="field pr-11" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={register ? 'new-password' : 'current-password'} placeholder="••••••••" aria-invalid={!!errors.password} />
                 <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-2 text-zinc-700 hover:text-stone-900" aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
                   {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
             </Field>
 
-            {!register && (
-              <div className="flex items-center justify-between">
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-700">
-                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 accent-stone-900" /> Ghi nhớ thiết bị này
-                </label>
-                <button type="button" onClick={forgot} className="text-xs font-medium text-zinc-700 underline underline-offset-4 hover:text-stone-900">Quên mật khẩu?</button>
-              </div>
-            )}
-
+            {register && <Field label="Điện thoại (không bắt buộc)"><input className="field" type="tel" autoComplete="tel" maxLength={32} value={phone} onChange={e=>setPhone(e.target.value)} /></Field>}
             <button type="submit" disabled={loading} className="btn-primary w-full !py-4">
               {loading ? 'Đang xác thực…' : register ? 'Yêu cầu tài khoản AURA FASHION' : 'Vào AURA FASHION'}
             </button>
@@ -165,11 +145,11 @@ export default function LoginPage({ query }) {
 
           <p className="mt-6 text-center text-sm text-zinc-700">
             {register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
-            <button type="button" onClick={() => switchMode(register ? 'signin' : 'register')} className="font-semibold text-stone-900 underline underline-offset-4">
+            <button type="button" disabled={loading} onClick={() => switchMode(register ? 'signin' : 'register')} className="font-semibold text-stone-900 underline underline-offset-4">
               {register ? 'Đăng nhập' : 'Yêu cầu tài khoản AURA FASHION'}
             </button>
           </p>
-          {!register && <p className="mt-4 text-center text-[11px] text-zinc-700/70">Thông tin demo đã được điền sẵn — chỉ cần bấm “Vào AURA FASHION”.</p>}
+          <p className="mt-4 text-center text-xs text-stone-600">Sử dụng dữ liệu thử nghiệm. Mật khẩu không được lưu trong localStorage.</p>
         </section>
       </div>
     </div>

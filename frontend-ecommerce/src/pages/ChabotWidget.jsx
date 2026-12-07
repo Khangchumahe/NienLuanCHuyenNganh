@@ -87,8 +87,8 @@ export default function ChatbotWidget({ query }) {
       <aside className="border-r border-stone-100 bg-stone-50/70 p-5">
         <button type="button" disabled={busy} onClick={() => { setMsgs([GREETING]); setFailure(''); setInput(''); if(productId) navigate('/stylist'); }} className="btn-primary w-full"><Plus className="size-4" /> Cuộc tư vấn mới</button>
         <p className="eyebrow mt-7">Tích hợp thử nghiệm</p>
-        <p className="mt-2 text-sm leading-6 text-stone-700">Tin nhắn gửi tới Flask, không dùng reply mẫu hoặc điểm AI giả. Không gửi danh tính từ đăng nhập demo React. Quyền truy cập do session Flask quyết định.</p>
-        <p className="mt-4 text-xs text-stone-600">Catalog và chi tiết sản phẩm dùng SQLite. Đăng nhập, giỏ hàng và thanh toán React vẫn là prototype.</p>
+        <p className="mt-2 text-sm leading-6 text-stone-700">Tin nhắn gửi tới Flask, không dùng reply mẫu hoặc điểm AI giả. Quyền truy cập đơn hàng do session Flask quyết định; giao diện không tự gửi user ID.</p>
+        <p className="mt-4 text-xs text-stone-600">Catalog, chi tiết và đăng nhập dùng Flask. Giỏ hàng và thanh toán chưa tích hợp.</p>
       </aside>
       <section className="flex min-w-0 flex-col">
         <header className="border-b border-stone-100 px-6 py-4">

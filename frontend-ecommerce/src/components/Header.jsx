@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Heart, LogOut, Search, ShoppingBag, User, UserRound, Package, Crown } from 'lucide-react';
 import { Link, navigate, useRoute } from '../lib/router';
 import { useStore } from '../context/StoreContext';
+import { useAuth } from '../context/AuthContext';
 
 const NAV = [
   { label: 'Bộ sưu tập', to: '/', match: (p) => p === '/' },
@@ -12,7 +13,8 @@ const NAV = [
 
 export default function Header({ onSearch }) {
   const { path } = useRoute();
-  const { cartCount, wishlist, user, tier, logout } = useStore();
+  const { cartCount, wishlist } = useStore();
+  const { user, status, busy, error, logout, refresh } = useAuth();
   const [menu, setMenu] = useState(false);
   const ref = useRef(null);
 
@@ -73,7 +75,7 @@ export default function Header({ onSearch }) {
           </Link>
 
           <div ref={ref} className="relative">
-            {user ? (
+            {status === 'loading' ? <span className="text-xs" role="status">Đang kiểm tra phiên…</span> : user ? (
               <button
                 type="button"
                 onClick={() => setMenu((v) => !v)}
@@ -95,18 +97,20 @@ export default function Header({ onSearch }) {
               <div className="absolute right-0 top-12 z-50 w-72 animate-fade-in overflow-hidden rounded-xl bg-white shadow-float ring-1 ring-black/5">
                 <div className="border-b border-stone-100 p-4">
                   <p className="text-sm font-medium">{user.name}</p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-700"><Crown className="size-3" /> {tier?.no} • {tier?.name}</p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-700"><Crown className="size-3" /> Phiên Flask · {user.role}</p>
                 </div>
-                <MenuItem to="/account" icon={Crown}>Đặc quyền &amp; điểm thưởng</MenuItem>
+                <MenuItem to="/account" icon={Crown}>Tài khoản</MenuItem>
                 <MenuItem to="/profile" icon={UserRound}>Hồ sơ khách hàng</MenuItem>
                 <MenuItem to="/order" icon={Package}>Theo dõi đơn hàng</MenuItem>
                 <button
                   type="button"
-                  onClick={() => { logout(); navigate('/'); }}
+                  disabled={busy}
+                  onClick={async () => { try { await logout(); navigate('/'); } catch { /* display session error below */ } }}
                   className="flex w-full items-center gap-3 border-t border-stone-100 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-zinc-700 hover:bg-stone-50"
                 >
                   <LogOut className="size-4" /> Đăng xuất
                 </button>
+                {error && <div className="p-3 text-xs text-red-800" role="alert">{error}<button onClick={refresh} disabled={busy} className="mt-2 block underline">Kiểm tra lại phiên</button></div>}
               </div>
             )}
           </div>

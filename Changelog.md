@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.3: tích hợp xác thực Flask
+
+- Thêm AuthProvider và authApi dùng /api/auth/register, login, me, logout; cookie same-origin, CSRF token trong bộ nhớ, logout cần xác nhận server; /me 401 là anonymous, lỗi mạng hiển thị retry. Đăng ký tạo CUSTOMER theo backend rồi đăng nhập thủ công, bỏ mật khẩu mặc định, OAuth/passkey/reset/remember giả. Redirect allowlist. Không gửi role tự chọn, không lưu password/token/identity trong localStorage.
+- Tách state thương mại mô phỏng khỏi phiên thật, loại fake login và lưu user/orders cũ; key localStorage mới chỉ lưu cart/wishlist demo, xóa key cũ. Trang account/profile chỉ đọc user thật, khóa cart/order mô phỏng cho đến UI.4–UI.6; giữ source prototype để tích hợp sau. Header, Stylist và banner phản ánh trạng thái. Không sửa backend/evaluation. Thêm 10 Node tests auth adapter; CI và local browser chưa xác nhận ở thời điểm commit.
+
 ## 2026-12-07 — UI.2 hoàn tất kiểm thử
 
 - Người dùng xác nhận 10/10 PASS local: trang chủ thật, 150 sản phẩm, lọc đủ 6 danh mục, tìm Oxford, chi tiết, giá/size/SKU/tồn, detail → Stylist, Stylist → detail, Node adapter tests và npm build. Không suy rộng thành kiểm thử toàn hệ thống. GitHub Frontend CI 47829877080 và backend CI 47829876962 đều PASS tại f060c6a. UI.2 hoàn tất; bắt đầu UI.3 auth thật trên chatgpt/frontend. Backend/evaluator/checkpoint và main giữ nguyên.

@@ -39,3 +39,8 @@ U3.5 được giữ nguyên và tiếp tục độc lập trên chatgpt/developm
 - Local: giữ Flask rules + DB demo đã seed, chạy Vite từ `D:\NienLuan_frontend\frontend-ecommerce`. Xóa từ khóa tìm kiếm trước khi lọc từng danh mục (kỳ vọng 25 sản phẩm mỗi nhóm, tổng 150). Chọn Oxford Đen size S, nhấn Hỏi Stylist, kiểm tra product_id và câu hỏi SKU được điền, gửi và đối chiếu 13 chiếc. Mở cuộc tư vấn mới, hỏi tìm áo sơ mi nam dưới 500k, mở thẻ gợi ý, đối chiếu ID và tên ở trang chi tiết. Ghi rõ PASS/FAIL/chưa xác nhận; không suy ra PASS từ mã nguồn.
 
 UI.2: local 10/10 PASS theo xác nhận người dùng; CI frontend 47829877080, backend 47829876962 PASS. Chuyển UI.3, chưa merge.
+
+## UI.3 — kiểm thử xác thực
+
+- Dùng Flask rules và DB demo, không dùng database chính hoặc DB evaluation. Dùng email/mật khẩu thử nghiệm mới, không gửi mật khẩu/token trong log. React localhost 127.0.0.1:5173 qua Vite proxy.
+- Đăng ký thành công, đăng ký trùng báo lỗi, đăng nhập sai bị từ chối, đăng nhập đúng hiển thị tên/email/role CUSTOMER từ /me. Reload giữ session nếu Flask secret còn nguyên; truy cập /account hoặc /profile khi chưa login chuyển /login, quay lại trang hợp lệ sau login. Logout POST kèm CSRF và /me sau logout 401; network failure không tự báo thành công. Kiểm tra localStorage không có password, token hoặc user; mock cart/order tạm khóa. Chạy node --test tests/*.test.mjs và npm run build; kiểm thử hồi quy UI.2. Không dùng tài khoản thật.
