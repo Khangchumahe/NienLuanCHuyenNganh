@@ -2,6 +2,8 @@
 
 ## 2026-12-07 — Demo frontend: Stylist và catalog SQLite (U3.5 tạm dừng)
 
+- Người dùng xác nhận UI Catalog V2 local 5/8 PASS: trang chủ dữ liệu thật, catalog 150 sản phẩm, tìm Áo Sơ Mi Nam Oxford, mở chi tiết, giá/size/SKU/tồn kho. Trước đó ảnh cổng 5173 vẫn hiện mock catalog trong khi Flask 5000 đúng; sau hướng dẫn chạy bản Catalog API trong thư mục riêng, checklist xác nhận catalog thật. Ba mục chưa xác nhận (không phải FAIL): lọc 6 danh mục, detail → Stylist, Stylist card → detail. Chưa merge frontend; chưa có log build/test local mới. Không sửa backend/evaluator, không đổi checkpoint U3.5.
+
 - Local PowerShell Invoke-RestMethod xác nhận GET /api/products trả 150 sản phẩm; GET /api/categories trả 6 danh mục ID 1–6 (Áo Nam, Quần Nam, Áo Khoác, Đầm & Váy Nữ, Áo Nữ, Quần Nữ). Biến thể sản phẩm đầu tiên ID 1–4, SKU DEMO-AO-NAM-01-S/M/L/XL, Đen, tồn 13/20/27/34 (tổng 94), khớp seed/reference inventory-01/-02/-03/-04. Xác nhận API dữ liệu, chưa đồng nghĩa PASS thao tác lọc/tìm kiếm/biến thể trong React; checklist UI vẫn 2/8 đã xác nhận, 6/8 chưa xác nhận. Không sửa code, database hoặc checkpoint.
 
 - Người dùng xác nhận checklist UI Catalog local 2/8: trang chủ hiển thị dữ liệu sản phẩm thật và mở trang chi tiết sản phẩm PASS. Sáu mục chưa xác nhận (không phải FAIL): tổng 150 sản phẩm, lọc 6 danh mục, tìm Oxford, đối chiếu giá/size/SKU/tồn, detail → Stylist và Stylist card → detail. Chưa nhận log npm build/test local hoặc đối chiếu API; chưa merge UI. Giữ nguyên backend/evaluator và checkpoint U3.5.
