@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Heart, LogOut, Search, ShoppingBag, User, UserRound, Package, Crown } from 'lucide-react';
 import { Link, navigate, useRoute } from '../lib/router';
-import { useStore } from '../context/StoreContext';
+import { managementLinks, nativeUrl } from '../lib/nativePages';
 import { useAuth } from '../context/AuthContext';
 
 const NAV = [
   { label: 'Bộ sưu tập', to: '/', match: (p) => p === '/' },
   { label: 'Sản phẩm', to: '/catalog', match: (p) => p.startsWith('/catalog') || p.startsWith('/product') },
-  { label: 'Sàn diễn', to: '/runway', match: (p) => p.startsWith('/runway') },
   { label: 'Stylist AI', to: '/stylist', match: (p) => p.startsWith('/stylist') },
 ];
 
 export default function Header({ onSearch }) {
   const { path } = useRoute();
-  const { cartCount, wishlist } = useStore();
   const { user, status, busy, error, logout, refresh } = useAuth();
   const [menu, setMenu] = useState(false);
   const ref = useRef(null);
@@ -46,7 +44,7 @@ export default function Header({ onSearch }) {
             </Link>
           ))}
           <Link to="/cart" className={linkCls(path.startsWith('/cart'))}>
-            Giỏ demo ({cartCount})
+            Giỏ hàng
           </Link>
         </nav>
 
@@ -66,12 +64,12 @@ export default function Header({ onSearch }) {
 
           <Link to="/wishlist" className="relative rounded-full p-2 text-zinc-700 transition hover:bg-stone-200/70" aria-label="Sản phẩm yêu thích">
             <Heart className="size-5" strokeWidth={1.6} />
-            {wishlist.length > 0 && <Badge n={wishlist.length} />}
+            
           </Link>
 
-          <Link to="/cart" className="relative rounded-full p-2 text-zinc-700 transition hover:bg-stone-200/70" aria-label={`Giỏ hàng, ${cartCount} sản phẩm`}>
+          <Link to="/cart" className="relative rounded-full p-2 text-zinc-700 transition hover:bg-stone-200/70" aria-label="Giỏ hàng">
             <ShoppingBag className="size-5" strokeWidth={1.6} />
-            {cartCount > 0 && <Badge n={cartCount} />}
+            
           </Link>
 
           <div ref={ref} className="relative">
@@ -101,7 +99,8 @@ export default function Header({ onSearch }) {
                 </div>
                 <MenuItem to="/account" icon={Crown}>Tài khoản</MenuItem>
                 <MenuItem to="/profile" icon={UserRound}>Hồ sơ khách hàng</MenuItem>
-                <MenuItem to="/order" icon={Package}>Theo dõi đơn hàng</MenuItem>
+                {user.role === "CUSTOMER" && <MenuItem to="/order" icon={Package}>Đơn hàng</MenuItem>}
+                {managementLinks(user.role).map(item=><a key={item.path} href={nativeUrl(item.path)} className="block px-4 py-3 text-xs hover:bg-stone-100">{item.label} · Flask</a>)}
                 <button
                   type="button"
                   disabled={busy}
@@ -118,10 +117,6 @@ export default function Header({ onSearch }) {
       </div>
     </header>
   );
-}
-
-function Badge({ n }) {
-  return <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-black text-[9px] text-white">{n}</span>;
 }
 
 function MenuItem({ to, icon: Icon, children }) {

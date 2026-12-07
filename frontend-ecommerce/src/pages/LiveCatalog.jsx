@@ -3,6 +3,7 @@ import { ArrowRight, Search, Sparkles, Shirt } from 'lucide-react';
 import { Link, navigate } from '../lib/router';
 import { catalogPath, formatVnd, isProductId } from '../lib/catalogApi';
 import { useCatalog } from '../lib/useCatalog';
+import { NativeLink } from './NativeFeature';
 
 export function CatalogImage({product, className=''}) {
   const [broken,setBroken]=useState(false);
@@ -55,7 +56,7 @@ export function LiveDetail({params={}}){
     <div className="grid grid-cols-2 gap-10"><CatalogImage product={p} className="aspect-[4/5] rounded-xl"/><div><p className="eyebrow">{p.category} · ID {p.id}</p><h1 className="display mt-4 text-4xl">{p.name}</h1><Price product={p}/><p className="mt-5 text-sm leading-6">{p.description}</p><dl className="mt-5 space-y-2 text-sm"><div><dt className="font-semibold">Chất liệu</dt><dd>{p.material||'Chưa có thông tin'}</dd></div><div><dt className="font-semibold">Phong cách</dt><dd>{p.style||'Chưa có thông tin'}</dd></div><div><dt className="font-semibold">Tồn kho tổng</dt><dd><Stock value={p.totalStock}/></dd></div></dl><h2 className="display mt-6 text-2xl">Chọn biến thể</h2>
       <div className="mt-3 grid grid-cols-2 gap-2">{p.variants.map(v=><button type="button" key={v.id} aria-pressed={selected?.id===v.id} className={`rounded-lg border p-3 text-left text-sm ${selected?.id===v.id?'border-stone-900 bg-stone-100':'border-stone-200'}`} onClick={()=>setVariantId(v.id)}><span className="font-semibold">{v.color} · {v.size}</span><p className="mt-1"><Stock value={v.stock}/></p><p className="mt-1 break-all text-xs text-stone-500">{v.sku}</p></button>)}</div>{!p.variants.length&&<p className="mt-2 text-sm">Chưa có biến thể.</p>}
       {selected&&<p className="mt-3 text-sm">SKU đã chọn: <strong>{selected.sku}</strong> · <Stock value={selected.stock}/></p>}
-      <div className="mt-5 flex gap-3"><Link to={`/stylist?product_id=${p.id}&q=${encodeURIComponent(selected?`SKU ${selected.sku}: còn tồn kho không?`:`Tư vấn size cho ${p.name}`)}`} className="btn-primary"><Sparkles className="size-4"/> Hỏi Stylist</Link><button disabled className="btn-outline">Đặt hàng — chưa tích hợp</button></div><p className="mt-2 text-xs text-stone-600">Giá và tồn kho là dữ liệu tại thời điểm tải. Chưa nối giỏ hàng/checkout thật.</p><button className="btn-outline mt-3" onClick={resource.reload}>Cập nhật tồn kho</button></div></div>
+      <div className="mt-5 flex gap-3"><Link to={`/stylist?product_id=${p.id}&q=${encodeURIComponent(selected?`SKU ${selected.sku}: còn tồn kho không?`:`Tư vấn size cho ${p.name}`)}`} className="btn-primary"><Sparkles className="size-4"/> Hỏi Stylist</Link><NativeLink path={`/products/${p.id}`} className="btn-outline">Mua hàng, yêu thích và đánh giá · Flask</NativeLink></div><p className="mt-2 text-xs text-stone-600">Giá và tồn kho là dữ liệu tại thời điểm tải. React chưa nối giỏ hàng/checkout; sử dụng trang Flask để mua hàng.</p><button className="btn-outline mt-3" onClick={resource.reload}>Cập nhật tồn kho</button></div></div>
     <section className="card mt-8 p-6"><h2 className="display text-2xl">Bảng size từ catalog</h2><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{p.sizeGuide||'Chưa có bảng size.'}</p></section>
   </>}</div>;
 }

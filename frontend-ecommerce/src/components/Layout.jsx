@@ -4,14 +4,12 @@ import { Link, useRoute } from '../lib/router';
 import Header from './Header';
 import Footer from './Footer';
 import SearchModal from './SearchModal';
-import InfoModal from './InfoModal';
 import Toasts from './Toasts';
 
 /** Khung chung cho mọi trang: Header + nội dung + Footer + nút AI Stylist nổi */
 export default function Layout({ children, bare = false }) {
   const { path } = useRoute();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [info, setInfo] = useState(null);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -40,7 +38,7 @@ export default function Layout({ children, bare = false }) {
     <div className="flex min-h-screen flex-col">
       <Header onSearch={() => setSearchOpen(true)} />
       <main className="flex-1 animate-fade-in" key={path}>{children}</main>
-      <Footer onInfo={setInfo} />
+      <Footer />
 
       {showFab && (
         <Link
@@ -51,13 +49,12 @@ export default function Layout({ children, bare = false }) {
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-stone-600 opacity-75" />
             <span className="relative inline-flex size-2.5 rounded-full bg-stone-600" />
           </span>
-          <span className="eyebrow-ink">Quản gia Stylist AI</span>
+          <span className="eyebrow-ink">AURA Stylist</span>
           <Sparkles className="size-4 text-stone-600" strokeWidth={1.6} />
         </Link>
       )}
 
       <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <InfoModal id={info} onClose={() => setInfo(null)} />
       <Toasts />
     </div>
   );

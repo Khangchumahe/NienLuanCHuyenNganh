@@ -92,7 +92,7 @@ export default function ChatbotWidget({ query }) {
       </aside>
       <section className="flex min-w-0 flex-col">
         <header className="border-b border-stone-100 px-6 py-4">
-          <p className="flex items-center gap-2 font-semibold"><Sparkles className="size-4" /> Elena — Stylist AURA</p>
+          <p className="flex items-center gap-2 font-semibold"><Sparkles className="size-4" /> AURA Stylist</p>
           <p className="mt-1 text-xs text-stone-600">API /api/ai/chat · SQLite / Gemini tùy cấu hình backend</p>
           {productId && <p className="mt-2 text-xs">Đang tư vấn sản phẩm ID {productId} · <Link to={`/product/${productId}`} className="link-underline">Xem chi tiết</Link></p>}
         </header>

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Scissors, Sparkles, Ticket } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Package, Sparkles, UserRound } from 'lucide-react';
 import { Link, Redirect } from '../lib/router';
 import { useAuth } from '../context/AuthContext';
 import { safeNext } from '../lib/authApi';
 
-const PRIVILEGES = [
-  [Ticket, 'Trunk show riêng tư', 'Ưu tiên tiếp cận các mẫu sàn diễn đánh số và đặt hàng trước.'],
-  [Sparkles, 'Stylist AI của AURA FASHION', 'Phối dáng trang phục bằng thuật toán và tủ đồ được cá nhân hóa.'],
-  [Scissors, 'May đo cùng quản gia', 'Hẹn thử đồ tận nơi trên toàn quốc và chỉnh sửa may đo.'],
+const FEATURES = [
+  [Package, 'Sản phẩm và tồn kho', 'Tra cứu catalog từ SQLite.'],
+  [Sparkles, 'AURA Stylist', 'Tư vấn sản phẩm, size và chính sách qua API Flask.'],
+  [UserRound, 'Tài khoản', 'Đăng nhập bằng session Flask.'],
 ];
 
 export default function LoginPage({ query }) {
@@ -79,21 +79,19 @@ export default function LoginPage({ query }) {
               <span className="flex h-10 w-6 items-center justify-center rounded-full bg-white/10 font-display text-base font-semibold backdrop-blur-md">M</span>
               <div className="pl-3">
                 <p className="font-display text-xl font-medium uppercase leading-6 tracking-widest">AURA<br />FASHION</p>
-                <p className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-orange-200">Haute Couture • Việt Nam</p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-orange-200">Đồ án niên luận</p>
               </div>
             </div>
           </div>
 
           <div className="relative">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-orange-200">Tuyên ngôn</p>
-            <blockquote className="mt-4 font-display text-3xl leading-[1.3] text-stone-50">“Phong cách là sự thể hiện sâu sắc, rất riêng tư của kiến trúc bên trong mỗi người.”</blockquote>
-            <p className="mt-4 text-xs uppercase tracking-wider text-stone-300">— Julien Delacroix, Giám đốc sáng tạo</p>
+            <p className="font-display text-3xl text-stone-50">Đăng nhập để sử dụng tài khoản AURA.</p>
           </div>
 
           <div className="relative">
-            <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.25em] text-orange-200">Tính năng giao diện (prototype)</p>
+            <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.25em] text-orange-200">Chức năng đã tích hợp</p>
             <ul className="space-y-4">
-              {PRIVILEGES.map(([Icon, t, d]) => (
+              {FEATURES.map(([Icon, t, d]) => (
                 <li key={t} className="flex gap-4 rounded-lg bg-white/5 p-4">
                   <Icon className="mt-0.5 size-5 shrink-0 text-orange-200" strokeWidth={1.4} />
                   <div><p className="text-sm font-semibold">{t}</p><p className="mt-0.5 text-xs leading-5 text-stone-300">{d}</p></div>

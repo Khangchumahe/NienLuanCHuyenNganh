@@ -1,13 +1,11 @@
 import { RouterProvider, Redirect, useMatch, useRoute } from './lib/router';
 import { StoreProvider } from './context/StoreContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import SessionAccount, { PendingCheckout } from './pages/SessionAccount';
+import SessionAccount from './pages/SessionAccount';
+import NativeFeature from './pages/NativeFeature';
 import Layout from './components/Layout';
 
 import { LiveHome, LiveCatalog, LiveDetail } from './pages/LiveCatalog';
-import ProductDetailPage from './pages/ProductDetailPage';
-import WishlistPage from './pages/WishlistPage';
-import RunwayPage from './pages/RunwayPage';
 import ChatbotWidget from './pages/ChabotWidget';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -21,21 +19,16 @@ import NotFoundPage from './pages/NotFoundPage';
 const ROUTES = [
   { path: '/', component: LiveHome },
   { path: '/catalog', component: LiveCatalog },
-  { path: '/product/:id', component: ProductRoute },
-  { path: '/cart', component: () => <PendingCheckout title="Giỏ hàng" /> },
-  { path: '/wishlist', component: WishlistPage },
-  { path: '/runway', component: RunwayPage },
+  { path: '/product/:id', component: LiveDetail },
+  { path: '/cart', component: () => <NativeFeature title="Giỏ hàng và đặt hàng" /> },
+  { path: '/wishlist', component: () => <NativeFeature title="Sản phẩm yêu thích" path="/customer" />, auth: true },
   { path: '/stylist', component: ChatbotWidget },
   { path: '/login', component: LoginPage, bare: true },
   { path: '/account', component: SessionAccount, auth: true },
   { path: '/profile', component: () => <SessionAccount profile />, auth: true },
-  { path: '/order', component: () => <PendingCheckout title="Đơn hàng" />, auth: true },
-  { path: '/order/:id', component: () => <PendingCheckout title="Đơn hàng" />, auth: true },
+  { path: '/order', component: () => <NativeFeature title="Đơn hàng" path="/customer" />, auth: true },
+  { path: '/order/:id', component: () => <NativeFeature title="Đơn hàng" path="/customer" />, auth: true },
 ];
-
-function ProductRoute(props) {
-  return /^\d+$/.test(props.params.id) ? <LiveDetail {...props} /> : <ProductDetailPage {...props} />;
-}
 
 function Routes() {
   const match = useMatch(ROUTES);
@@ -52,7 +45,6 @@ function Routes() {
   const Page = route.component;
   return (
     <Layout bare={route.bare}>
-      {!['/', '/catalog', '/stylist', '/login', '/account', '/profile', '/cart', '/order', '/order/:id'].includes(route.path) && !(route.path === '/product/:id' && /^\d+$/.test(params.id)) && <div className="shell pt-4"><p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Trang prototype: dữ liệu mô phỏng, chưa kết nối nghiệp vụ backend.</p></div>}
       <Page params={params} query={query} />
     </Layout>
   );
@@ -63,7 +55,7 @@ export default function App() {
     <AuthProvider><StoreProvider>
       <RouterProvider>
         <div className="bg-amber-50 px-4 py-2 text-center text-xs text-amber-900" role="note">
-          BẢN DEMO: Catalog, Stylist và xác thực dùng API Flask. Hồ sơ chỉ đọc; giỏ hàng, đặt hàng và thanh toán chưa tích hợp. Chỉ dùng tài khoản thử nghiệm.
+          AURA · UI.3a — Catalog, Stylist và xác thực Flask. Nghiệp vụ chưa nối React có đường dẫn sang giao diện Flask thật. Chỉ dùng dữ liệu thử nghiệm.
         </div>
         <Routes />
       </RouterProvider>

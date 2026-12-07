@@ -1,5 +1,6 @@
 import { Link, navigate } from '../lib/router';
 import { useAuth } from '../context/AuthContext';
+import { managementLinks, nativeUrl } from '../lib/nativePages';
 
 export default function SessionAccount({ profile = false }) {
   const { user, busy, error, refresh, logout } = useAuth();
@@ -13,6 +14,7 @@ export default function SessionAccount({ profile = false }) {
       </dl>
       <p className="mt-6 text-sm text-stone-600">Thông tin chỉ đọc từ API xác thực. Chỉnh sửa hồ sơ, địa chỉ, điểm thưởng và đơn hàng chưa được tích hợp.</p>
       {user.role !== 'CUSTOMER' && <p className="mt-3 text-sm">Tài khoản quản lý: chức năng quản trị vẫn sử dụng giao diện Flask riêng, không cấp quyền từ React.</p>}
+      <div className="mt-4 flex flex-wrap gap-3">{managementLinks(user.role).map(item=><a key={item.path} href={nativeUrl(item.path)} className="btn-outline">{item.label} · Flask</a>)}</div>
       {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="button" disabled={busy} onClick={refresh} className="btn-outline">Kiểm tra lại phiên</button>

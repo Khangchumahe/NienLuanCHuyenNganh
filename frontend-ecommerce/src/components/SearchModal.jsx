@@ -7,13 +7,12 @@ import { money } from '../lib/pricing';
 import { norm } from '../lib/text';
 
 const PAGES = [
-  { label: 'Bộ sưu tập — Trang chủ', to: '/' },
-  { label: 'Sản phẩm — Capsule Thu Đông', to: '/catalog' },
-  { label: 'Sàn diễn — Kho lưu trữ Việt Nam', to: '/runway' },
-  { label: 'Stylist AI — Elena', to: '/stylist' },
+  { label: 'Trang chủ', to: '/' },
+  { label: 'Sản phẩm', to: '/catalog' },
+  { label: 'AURA Stylist', to: '/stylist' },
   { label: 'Giỏ hàng', to: '/cart' },
   { label: 'Sản phẩm yêu thích', to: '/wishlist' },
-  { label: 'Đặc quyền & Điểm thưởng', to: '/account' },
+  { label: 'Tài khoản', to: '/account' },
   { label: 'Hồ sơ khách hàng', to: '/profile' },
   { label: 'Theo dõi đơn hàng', to: '/order' },
 ];

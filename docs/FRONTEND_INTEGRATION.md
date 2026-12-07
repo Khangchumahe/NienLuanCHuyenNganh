@@ -44,3 +44,5 @@ UI.2: local 10/10 PASS theo xác nhận người dùng; CI frontend 47829877080,
 
 - Dùng Flask rules và DB demo, không dùng database chính hoặc DB evaluation. Dùng email/mật khẩu thử nghiệm mới, không gửi mật khẩu/token trong log. React localhost 127.0.0.1:5173 qua Vite proxy.
 - Đăng ký thành công, đăng ký trùng báo lỗi, đăng nhập sai bị từ chối, đăng nhập đúng hiển thị tên/email/role CUSTOMER từ /me. Reload giữ session nếu Flask secret còn nguyên; truy cập /account hoặc /profile khi chưa login chuyển /login, quay lại trang hợp lệ sau login. Logout POST kèm CSRF và /me sau logout 401; network failure không tự báo thành công. Kiểm tra localStorage không có password, token hoặc user; mock cart/order tạm khóa. Chạy node --test tests/*.test.mjs và npm run build; kiểm thử hồi quy UI.2. Không dùng tài khoản thật.
+
+UI.3a: xem ma trận FRONTEND_BACKEND_MATRIX.md. Local log 6 tests/v2 key => cần xác minh commit và kiểm thử UI.3 lại. Không triển khai UI.4 trước khi xác nhận.

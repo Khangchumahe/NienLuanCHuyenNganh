@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.3a: đối chiếu frontend theo chức năng backend
+
+- Log người dùng chỉ 6/6 Node tests và localStorage v2-vi, v3-ui3 null: không đủ chứng cứ chạy UI.3; đánh dấu lại 10/15 PASS local trước đó là báo cáo chưa xác minh phiên bản, cần kiểm thử lại đúng commit. Không thay đổi kết quả lịch sử. GitHub CI ab26891 vẫn PASS.
+- Rà soát route Flask đã đăng ký, lập docs/FRONTEND_BACKEND_MATRIX.md. Bỏ entrypoint mock runway, detail slug, wishlist giả, footer/chính sách/địa chỉ/loyalty giả; thay đường dẫn nghiệp vụ chưa nối bằng trang Flask local có thật. Catalog/Auth/Stylist giữ API thật. Menu Admin/Staff theo role server, Flask vẫn kiểm tra quyền. Bổ sung 2 unit tests native links. Chưa kiểm thử local/CI commit này; chưa tích hợp React các nghiệp vụ còn thiếu. Không thay backend/evaluation hoặc merge.
+
 ## 2026-12-07 — UI.3: tích hợp xác thực Flask
 
 - Xác nhận kiểm thử local UI.3 tại ab26891: 10/15 PASS (redirect khi chưa có session, register, login đúng, CUSTOMER, reload, profile, logout, bảo vệ account sau logout, npm build, hồi quy Catalog/Stylist). 5 mục chưa xác nhận, không phải FAIL: email trùng, sai mật khẩu, đối chiếu họ tên/email, kiểm tra localStorage, Node tests local 16/16. Frontend CI 47830975727 và backend CI 47830975864 đều PASS. Chưa đóng UI.3, tiếp tục 5 mục trước UI.4 theo trình tự người dùng yêu cầu. Không sửa source, không merge, giữ nguyên backend/evaluator/checkpoint U3.5.
