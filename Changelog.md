@@ -5,7 +5,8 @@
 - Thêm quy tắc dùng chung nhận diện tham chiếu thiếu mẫu (mẫu đó, lần trước, ảnh, so sánh tương đối), yêu cầu phối đồ thiếu món gốc và một số câu chọn size thiếu số đo.
 - Dùng chung trong raw retrieval evaluator, rules chatbot và trước bước Gemini. Giữ luồng hiện có khi có ngữ cảnh sản phẩm hoặc số đo; không hỏi thừa với truy vấn catalog độc lập. Không dùng ID/nhãn benchmark để quyết định.
 - Bỏ qua cache câu trả lời chung khi có product_id hoặc recent_product_ids để tránh dùng kết quả thuộc ngữ cảnh khác.
-- Thêm test hồi quy cho câu cần hỏi lại, truy vấn độc lập và mock Gemini. Chưa khẳng định điểm retrieval mới hay điểm held-out/RAGAS cho tới khi có kết quả thực chạy.
+- Mốc `0da0854`, kết quả người dùng trên Windows ngày 07/12: 443 passed, 1 failed, 26 subtests passed (93,80 giây). Test lỗi là review-transport fixture hỏi “Mẫu này...” nhưng thiếu product context, nên bị chốt hỏi lại đúng thiết kế và không đi qua mock Gemini. Sửa harness bằng cách cung cấp ID sản phẩm public trong seed DB cho fixture review mock-only; giữ nguyên assertion 2/2 review phải được capture, không vô hiệu hóa chốt clarification. Không sửa dữ liệu injection lịch sử. Cần xác nhận lại pytest/CI.
+- Retrieval v4 (182 mẫu, artifact local `retrieval_v4_20261207_105743_141432.json/.csv`): clarification 22/22 từ 5/22, hỏi thừa 0, action accuracy 171/171 (trừ 11 undecided). Coverage 149/182 (81,87%) từ 155/182; precision rộng 100%, nghiêm ngặt 79,19%; recall rộng 49,57%, nghiêm ngặt 48,23% không đổi. Search 130/140 và outfit 19/20 không đổi. Đây là tập phát triển dùng để rà lỗi, không phải held-out độc lập. RAGAS chưa đo lại.
 - Không thay đổi frontend, API contract, golden set hoặc báo cáo lịch sử.
 
 ## 2026-12-07 — Vòng P: grounding SKU/phối đồ, evidence evaluator và CI
@@ -21,7 +22,7 @@
 | Vòng | Phạm vi | Trạng thái tại lần cập nhật |
 | --- | --- | --- |
 | P | SKU, outfit, evidence và evaluator | Kiểm thử chức năng PASS; generation chưa đo lại |
-| Q | Nhận diện câu cần hỏi lại | Đã bổ sung code/test; chờ xác nhận benchmark |
+| Q | Nhận diện câu cần hỏi lại | v4 22/22; sửa hồi quy fixture, chờ CI |
 | R | Retrieval/ranking, ràng buộc catalog | Kế tiếp |
 | S | Kiểm chứng câu trả lời Gemini | Kế hoạch |
 | T | Golden set và phương pháp chấm | Kế hoạch; không chỉnh nhãn để tăng điểm |

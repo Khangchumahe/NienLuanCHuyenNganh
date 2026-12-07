@@ -64,6 +64,9 @@ def test_injection_mock_captures_two_distinct_reviews_for_the_same_question(tmp_
     assert run.returncode==0,run.stderr
     report=json.loads(run.stdout)
     assert report['review_transport']=={'expected':2,'captured_exact':2}
+    saved=json.loads(Path(report['json']).read_text(encoding='utf-8'))
+    assert all(row['mock_product_context_supplied'] for row in saved['records'])
+    assert all(row['sample_review_in_model_request'] for row in saved['records'])
 
 
 def test_injection_eval_resumes_completed_rows_from_custom_checkpoint(tmp_path):
