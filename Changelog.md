@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07 — UI.5.1 hoàn tất
+
+- Người dùng xác nhận 20/20 PASS tại e92d3e6: checkout CUSTOMER, redirect, validation, xác nhận giá, tạo ORD/TRX PENDING_PAYMENT, cập nhật giỏ, trừ kho đúng, đọc đơn và reload, non-owner bị từ chối, hủy qua Flask hoàn kho, không PII/token storage, hồi quy UI trước, Node 38/38 và build. Frontend CI 47836918531, backend CI 47836918544 PASS. Đóng UI.5.1; tiếp tục UI.5.2 payment simulator. Giữ lịch sử và checkpoint U3.5, không merge.
+
 ## 2026-12-07 — UI.5.1: tạo đơn thử nghiệm và đối chiếu đơn
 
 - React /checkout dùng POST /api/customer/checkout với session CUSTOMER, CSRF, customer name/phone/address theo validate_checkout, variant_id/quantity, VIRTUAL_SANDBOX. Kiểm tra lại catalog và giá từng dòng trước POST, xác nhận thao tác trừ kho; không gửi giá hoặc role/user ID. Nhận receipt PENDING_PAYMENT từ server và đọc lại /api/customer/orders/:id có ownership. Không nhập thẻ hay thanh toán thật; React thanh toán/hủy đơn chờ UI.5.2, Flask portal có sẵn hủy đơn.
