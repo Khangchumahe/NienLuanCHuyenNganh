@@ -1,11 +1,17 @@
 # Changelog
 
+## 2026-12-07 — Vòng U1: cô lập lỗi metric và chuẩn bị smoke judge thật
+
+- Một lỗi timeout/parser của metric không còn chặn các metric tiếp theo trong cùng mẫu; lưu metric_errors theo loại lỗi, không lưu thông báo nhạy cảm. Giữ điểm hợp lệ đã có khi resume; hard cap/429 vẫn dừng theo giao thức cũ. Metric thiếu không tính thành 0.
+- EVAL_JUDGE_TIMEOUT_SECONDS (mặc định 120, khoảng 1–1800) áp dụng cho RAGAS RunConfig và LlamaIndex Ollama timeout; ghi vào metadata/chữ ký judge, ghi tên embedding model. Không coi timeout này là giới hạn cứng toàn lượt chạy.
+- Thêm 9 ca test offline. Hướng dẫn smoke 4 mẫu trên cohort 94 và judge Ollama, sau đó mới mở rộng. Chưa chạy model thật; không có điểm RAGAS mới. Frontend/nhãn gốc không đổi.
+
 ## 2026-12-07 — Vòng T2: cohort generation không trùng và mẫu số đánh giá
 
 - Thêm prepare_generation_cohort.py: giữ bản ghi đầu tiên khi input và toàn bộ trường ngoài ID giống nhau; dừng nếu reference/metadata xung đột. Xuất cohort 94 mẫu từ 100, manifest hash/ID bỏ trùng và CSV review queue; thư mục mới bắt buộc, không ghi đè source. Không chọn mẫu theo điểm. Cohort vẫn là development chưa được người thật duyệt.
 - Generation JSON bổ sung evaluation_coverage toàn tập và theo group: selected/generated/primary/template/eligible, metric scored N, tỷ lệ trên eligible và selected, số hoàn thành tất cả metric. NaN/Inf/boolean không tính là điểm hợp lệ, zero hợp lệ được giữ. Không thay cách chấm hoặc gộp fallback vào điểm LLM.
 - Audit reference: product search có nhiều đáp án đúng nhưng chỉ một reference; size advice chưa kết luận size; outfit là rubric, order_lookup chưa có fixture session xác thực trong generation runner; policy có reference dùng chung. Cần duyệt người thật, chưa sửa nhãn. Không coi cohort 94 là held-out mới.
-- Thêm 6 test offline; chờ CI. Frontend, schema, nhãn gốc, artifact cũ giữ nguyên.
+- Xác nhận mốc `1cc86fd`: Windows 493 passed, 26 subtests passed (140,68 giây), T2 6 passed (2,75 giây), GitHub Actions 47751985262 PASS. Cohort local 94/100, SHA-256 d064fceaafec6dad0ab04a0e66f60c7bba04a5ec26392d116f874cbfa6974d9a; reviewed_by_present=0. Frontend, schema, nhãn gốc, artifact cũ giữ nguyên.
 
 ## 2026-12-07 — Vòng T1: audit dữ liệu và chống tái sử dụng held-out
 
@@ -80,7 +86,7 @@
 | Q | Nhận diện câu cần hỏi lại | v4 22/22; 444 test PASS, CI PASS |
 | R | Retrieval/ranking, ràng buộc catalog | R1/R2 PASS; full 182 mẫu, cap ablation có lợi |
 | S | Kiểm chứng câu trả lời Gemini | S2.1 PASS 482 test; judge thật chưa đo |
-| T | Golden set và phương pháp chấm | T1 PASS; T2 cohort/coverage đã thêm, chờ CI và review người thật |
+| T | Golden set và phương pháp chấm | T2 PASS 493 test; cohort 94, review người thật còn thiếu |
 | U | Đánh giá độc lập Ollama/RAGAS/LlamaIndex | Kế hoạch |
 | V | Rà soát backend, bảo mật, tài liệu niên luận | Kế hoạch |
 

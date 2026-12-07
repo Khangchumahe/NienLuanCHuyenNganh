@@ -67,7 +67,7 @@ def evaluation_judge_signature(kind, model):
             packages[name] = None
     embedding = os.environ.get("EVAL_EMBEDDING_MODEL") or (
         "models/gemini-embedding-001" if kind == "gemini" else model if kind == "ollama" else None)
-    return digest(["evidence-v2", kind, model, embedding, packages, METRICS])
+    return digest(["evidence-v2", kind, model, embedding, packages, METRICS, configured_judge_timeout()])
 
 
 def configured_judge_model(kind):
@@ -98,9 +98,42 @@ def make_judges(kind):
         base=os.environ.get('EVAL_OLLAMA_BASE_URL','http://localhost:11434')
         llm=LangchainLLMWrapper(ChatOllama(model=model,base_url=base,temperature=0))
         embeddings=LangchainEmbeddingsWrapper(OllamaEmbeddings(model=os.environ.get('EVAL_EMBEDDING_MODEL') or model,base_url=base))
-        llama_llm=Ollama(model=model,base_url=base,request_timeout=120.0,temperature=0)
+        llama_llm=Ollama(model=model,base_url=base,request_timeout=float(configured_judge_timeout()),temperature=0)
         return llm,embeddings,llama_llm,model
     raise ValueError('Judge must be Gemini or Ollama')
+
+def configured_judge_timeout():
+    timeout = int(os.environ.get("EVAL_JUDGE_TIMEOUT_SECONDS", "120"))
+    if not 1 <= timeout <= 1800:
+        raise ValueError("EVAL_JUDGE_TIMEOUT_SECONDS must be between 1 and 1800")
+    return timeout
+
+
+def score_metric(row, name, evaluate_metric, budget):
+    """Keep independent metric failures visible without discarding other scores."""
+    scores = row["judge_scores"]
+    errors = row.setdefault("metric_errors", {})
+    value = scores.get(name)
+    if type(value) in (int, float) and math.isfinite(value):
+        errors.pop(name, None)
+        return
+    scores[name] = None
+    errors.pop(name, None)
+    budget.start_step()
+    try:
+        value = evaluate_metric()
+        budget.check()
+        if type(value) is not bool and value is not None and math.isfinite(float(value)):
+            scores[name] = float(value)
+        else:
+            errors[name] = "NonFiniteOrMissingScore"
+    except Exception as exc:
+        # Do not swallow a hard request cap or provider quota error.
+        budget.check()
+        if isinstance(exc, CallBudgetExceeded) or is_quota_stop(exc):
+            raise
+        errors[name] = type(exc).__name__
+
 
 def judge_one(row,llm,embeddings,llama_llm,budget):
     from ragas import EvaluationDataset,evaluate
@@ -110,27 +143,21 @@ def judge_one(row,llm,embeddings,llama_llm,budget):
         'retrieved_contexts':row['retrieved_contexts'],'reference':row['reference_answer']}])
     ragas_metrics=[Faithfulness(llm=llm),ResponseRelevancy(llm=llm,embeddings=embeddings),
         LLMContextRecall(llm=llm)]
-    scores=row['judge_scores']
     for name,metric in zip(METRICS,ragas_metrics):
-        if scores.get(name) is not None:
-            continue
-        budget.start_step()
-        scored=evaluate(dataset=data,metrics=[metric],llm=llm,embeddings=embeddings,show_progress=False,raise_exceptions=True,
-                        run_config=RunConfig(timeout=60,max_retries=1,max_wait=10,max_workers=1))
-        budget.check()
-        values=scored.to_pandas()[metric.name].tolist()
-        value=float(values[0]) if values and values[0] is not None else None
-        scores[name]=value if value is not None and math.isfinite(value) else None
+        def run_metric():
+            scored=evaluate(dataset=data,metrics=[metric],llm=llm,embeddings=embeddings,
+                            show_progress=False,raise_exceptions=True,
+                            run_config=RunConfig(timeout=configured_judge_timeout(),max_retries=1,max_wait=10,max_workers=1))
+            values=scored.to_pandas()[metric.name].tolist()
+            return values[0] if values else None
+        score_metric(row,name,run_metric,budget)
     from llama_index.core.evaluation import CorrectnessEvaluator
-    evs={'llama_correctness':CorrectnessEvaluator(llm=llama_llm)}
-    for name,evaluator in evs.items():
-        if scores.get(name) is not None:
-            continue
-        budget.start_step()
-        result=evaluator.evaluate(query=row['question'],response=row['response'],contexts=row['retrieved_contexts'],reference=row['reference_answer'])
-        budget.check()
-        value=result.score
-        scores[name]=float(value) if isinstance(value,(int,float)) and math.isfinite(value) else None
+
+    def correctness():
+        result=CorrectnessEvaluator(llm=llama_llm).evaluate(
+            query=row['question'],response=row['response'],contexts=row['retrieved_contexts'],reference=row['reference_answer'])
+        return result.score
+    score_metric(row,'llama_correctness',correctness,budget)
 
 
 def estimate_call_plan(samples, mode, judge, cap):
@@ -435,6 +462,10 @@ def main():
         parser.error('Chọn --judge gemini hoặc --judge ollama, hoặc dùng --offline.')
     if (a.judge=='gemini' or a.mode=='direct') and not os.environ.get('GEMINI_API_KEY'):
         parser.error('Cần GEMINI_API_KEY từ môi trường.')
+    try:
+        judge_timeout=configured_judge_timeout()
+    except ValueError as error:
+        parser.error(str(error))
     judge_model=configured_judge_model(a.judge)
     if a.judge=='ollama' and not judge_model:
         parser.error('Cần EVAL_OLLAMA_MODEL.')
@@ -485,6 +516,9 @@ def main():
         'average_tokens':{'input':avg_input,'output':avg_output},'stop_reason':stop_reason,
         'answer_sources':sources,'selected_sample_count':len(samples),'require_llm':a.require_llm,
         'judge_verified_templates':a.judge_verified_templates,
+        'judge_timeout_seconds':judge_timeout,
+        'embedding_model':os.environ.get('EVAL_EMBEDDING_MODEL') or (
+            'models/gemini-embedding-001' if a.judge=='gemini' else judge_model if a.judge=='ollama' else None),
         'generation_signature':generation_signature,'judge_signature':judge_signature,
         'processed_sample_count':len(sample_times),
         'average_sample_time_ms':round(sum(sample_times)/len(sample_times),2) if sample_times else None,
@@ -503,7 +537,7 @@ def main():
     cf=out/f'generation_{stamp}.csv';fields=['id','group','configuration','question','response','retrieved_contexts',
         'answer_source','llm_attempted','llm_failed','gemini_status','gemini_http_status','judge_status',
         'degraded','answer_verification','latency_ms','prompt_tokens_est','completion_tokens_est','error','judge_scores',
-        'expected_behavior','reference_answer','mode']
+        'expected_behavior','reference_answer','mode','metric_errors']
     with cf.open('w',encoding='utf-8-sig',newline='') as f:
         w=csv.DictWriter(f,fieldnames=fields,extrasaction='ignore');w.writeheader()
         for row in records:w.writerow({**row,'retrieved_contexts':json.dumps(row['retrieved_contexts'],ensure_ascii=False),'judge_scores':json.dumps(row['judge_scores'],ensure_ascii=False),'answer_verification':json.dumps(row.get('answer_verification'),ensure_ascii=False)})

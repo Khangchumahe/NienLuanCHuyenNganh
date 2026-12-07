@@ -98,3 +98,12 @@ Chạy `python evaluation/audit_datasets.py` (offline, read-only, JSON stdout). 
 ## 11. Cohort generation không trùng (T2)
 
 `python evaluation/prepare_generation_cohort.py --output-dir evaluation/results/cohort_t2` tạo thư mục mới gồm golden_unique.jsonl (94 mẫu), manifest.json (hash nguồn/cohort và mapping 6 ID dư) và review_queue.csv. Không ghi đè thư mục cũ; chọn tên khác nếu cần tái tạo. Không đổi golden_set.jsonl; không tự xác nhận reviewed_by. CSV là phiếu đề xuất duyệt, không tự nhập lại nhãn; người duyệt kiểm tra SQL/policy và ghi rõ lý do. Dùng --golden-set evaluation/results/cohort_t2/golden_unique.jsonl với runner để chấm development cohort mới; không so trực tiếp mean N=94 với mean N=100 như cùng tập. JSON evaluation_coverage ghi mẫu số toàn tập và từng group, số mẫu được chấm hợp lệ trên eligible và selected, kể cả số chưa sinh hoặc không đủ điều kiện. Không coi mẫu chưa chấm là điểm 0. Báo riêng LLM/template; chưa có đánh giá held-out độc lập hay xác nhận reference của người thật.
+
+## 12. Smoke judge thật (U1)
+
+Dùng môi trường .venv-eval đã cài dependency runtime và evaluation. Đặt APP_ENV=evaluation, AURA_DB_PATH là marker tạm; chạy selfcheck.py. Kiểm tra ollama list và chọn EVAL_OLLAMA_MODEL (model chat đã cài), EVAL_EMBEDDING_MODEL (model embedding đã cài), EVAL_OLLAMA_BASE_URL nếu cần. Đặt GEMINI_API_KEY qua môi trường cục bộ, không gửi key/log secret. EVAL_JUDGE_TIMEOUT_SECONDS mặc định 120; có thể tăng lên 180 với model local chậm. Chạy dry-run rồi smoke:
+
+    python evaluation/run_generation_eval.py --golden-set evaluation/results/cohort_t2/golden_unique.jsonl --mode auto --judge ollama --sample 4 --judge-verified-templates --max-llm-calls 80 --allow-partial --rpm 30 --results-dir evaluation/results/u1_smoke --dry-run
+    python evaluation/run_generation_eval.py --golden-set evaluation/results/cohort_t2/golden_unique.jsonl --mode auto --judge ollama --sample 4 --judge-verified-templates --max-llm-calls 80 --allow-partial --rpm 30 --results-dir evaluation/results/u1_smoke
+
+RPM và cap dùng chung transport Gemini/Ollama, không phải 80 request Gemini. 30 RPM chỉ là ví dụ; hạ theo quota thực tế. Không dùng --require-llm vì SKU/template hợp lệ sẽ dừng. Xem từng metric_errors, N/coverage, source, actual calls trước khi mở rộng; lỗi metric không chặn metric khác nhưng cap/429 vẫn dừng. Không dùng checkpoint cũ khác signature. Smoke chọn 4 nhóm đầu theo round-robin, không đại diện cả 94 mẫu. Judge thật chưa chạy; nhãn chưa được duyệt.
