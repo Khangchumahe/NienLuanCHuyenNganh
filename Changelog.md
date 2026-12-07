@@ -2,6 +2,8 @@
 
 ## 2026-12-07 — UI.3a: đối chiếu frontend theo chức năng backend
 
+- Local Windows xác nhận fast-forward f060c6a → 2e2db1d, branch chatgpt/frontend, worktree sạch trước pull, đủ 3 test files; 18/18 Node tests PASS (10 auth + 6 catalog + 2 native navigation), 0 fail, 100.4813 ms; Vite 5.4.21 production build PASS, 2084 modules, 3.15s. Vite lần đầu port 5173 occupied, lần sau ready 282 ms trên 127.0.0.1:5173. CI tại 2e2db1d: Frontend CI 47833438889: success; CI 47833439172: success. Xác nhận source/build/unit tests đúng phiên bản, chưa xác nhận lại browser auth, không chuyển UI.4. Không sửa backend/evaluator/DB/checkpoint; không merge.
+
 - Log người dùng chỉ 6/6 Node tests và localStorage v2-vi, v3-ui3 null: không đủ chứng cứ chạy UI.3; đánh dấu lại 10/15 PASS local trước đó là báo cáo chưa xác minh phiên bản, cần kiểm thử lại đúng commit. Không thay đổi kết quả lịch sử. GitHub CI ab26891 vẫn PASS.
 - Rà soát route Flask đã đăng ký, lập docs/FRONTEND_BACKEND_MATRIX.md. Bỏ entrypoint mock runway, detail slug, wishlist giả, footer/chính sách/địa chỉ/loyalty giả; thay đường dẫn nghiệp vụ chưa nối bằng trang Flask local có thật. Catalog/Auth/Stylist giữ API thật. Menu Admin/Staff theo role server, Flask vẫn kiểm tra quyền. Bổ sung 2 unit tests native links. Chưa kiểm thử local/CI commit này; chưa tích hợp React các nghiệp vụ còn thiếu. Không thay backend/evaluation hoặc merge.
 
