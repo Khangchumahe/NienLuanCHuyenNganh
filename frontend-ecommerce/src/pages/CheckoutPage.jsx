@@ -59,7 +59,7 @@ export default function CheckoutPage(){
     {receipt?<section className="card mt-6 max-w-2xl p-6">
       <h2 className="display text-2xl">Backend đã xác nhận tạo đơn</h2>
       <dl className="mt-4 space-y-2 text-sm"><div><dt>Mã đơn</dt><dd className="font-semibold">{receipt.orderCode}</dd></div><div><dt>Mã giao dịch</dt><dd>{receipt.transactionCode}</dd></div><div><dt>Số tiền từ backend</dt><dd className="font-semibold">{formatVnd(receipt.total)}</dd></div><div><dt>Trạng thái lúc tạo</dt><dd>{receipt.status} · Chưa thanh toán</dd></div></dl>
-      <p className="mt-4 text-sm">Mở chi tiết đơn để thanh toán bằng phương thức mẫu hoặc hủy đơn đang chờ.</p>
+      <p className="mt-4 text-sm">Các sản phẩm vừa đặt đã chuyển khỏi giỏ sang đơn chờ thanh toán và được giữ tồn kho. Bạn có thể tiếp tục mua sắm rồi quay lại Đơn hàng của tôi để thanh toán hoặc hủy.</p>
       <div className="mt-5 flex flex-wrap gap-3"><Link to={'/order/'+receipt.orderId} className="btn-primary">Xem đơn và thanh toán mô phỏng</Link><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link></div>
     </section>:null}
     {blocked&&<section className="card mt-6 border-amber-400 p-5 text-sm" role="alert"><p className="font-semibold">Có một lần tạo đơn chưa đối chiếu hoặc đang xử lý.</p><p className="mt-2">Không gửi lại tự động. Hãy xem đơn hàng bằng đúng tài khoản đã tạo đơn trước khi mở khóa. Không có bảo đảm idempotency từ backend.</p><div className="mt-4 flex flex-wrap gap-3"><Link to="/order" className="btn-outline">Kiểm tra đơn hàng của tôi</Link><button type="button" disabled={busy||attemptInFlight()} onClick={acknowledge} className="btn-outline">Đã đối chiếu, mở khóa đặt đơn mới</button></div></section>}
@@ -72,7 +72,7 @@ export default function CheckoutPage(){
         <label className="block text-sm">Điện thoại thử nghiệm<input className="field mt-1" type="tel" value={phone} required maxLength={30} disabled={busy} onChange={e=>{setPhone(e.target.value);setConfirmed(false);}}/></label>
         <label className="block text-sm">Địa chỉ thử nghiệm<textarea className="field mt-1" value={address} required minLength={5} maxLength={300} disabled={busy} onChange={e=>{setAddress(e.target.value);setConfirmed(false);}}/></label>
         <p className="text-sm">Phương thức: VIRTUAL_SANDBOX (mô phỏng, chưa thanh toán).</p>
-        <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={confirmed} disabled={busy||blocked} onChange={e=>setConfirmed(e.target.checked)} className="mt-1"/><span>Tôi xác nhận tạo đơn thử nghiệm; backend sẽ tính lại giá và trừ kho ngay khi tạo đơn. Không có khoản tiền thật bị thu.</span></label>
+        <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={confirmed} disabled={busy||blocked} onChange={e=>setConfirmed(e.target.checked)} className="mt-1"/><span>Tôi xác nhận tạo đơn thử nghiệm; backend sẽ tính lại giá, giữ tồn kho ngay khi tạo đơn và chuyển các sản phẩm đã đặt khỏi giỏ. Không có khoản tiền thật bị thu.</span></label>
       </section>
       <aside className="card h-fit p-6">
         <h2 className="display text-2xl">Xác nhận giỏ</h2>

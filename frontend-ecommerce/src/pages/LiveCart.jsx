@@ -5,7 +5,7 @@ import { useCatalog } from '../lib/useCatalog';
 import { formatVnd } from '../lib/catalogApi';
 import { quoteCart, maxQuantity } from '../lib/cart';
 import { CatalogImage } from './LiveCatalog';
-import { NativeLink } from './NativeFeature';
+import PendingOrders from './PendingOrders';
 import { useAuth } from '../context/AuthContext';
 
 export default function CartPage() {
@@ -23,6 +23,7 @@ export default function CartPage() {
   return <div className="shell py-10">
     <h1 className="display text-4xl">Giỏ hàng ({cartCount})</h1>
     <p className="mt-3 text-sm text-stone-600">Giỏ trên trình duyệt này, chưa đặt hàng và chưa giữ tồn kho. Không đồng bộ giỏ với giao diện Flask.</p>
+    <PendingOrders/>
     {!cart.length ? <div className="card mt-6 p-8"><p>Giỏ hàng đang trống.</p><Link to="/catalog" className="btn-primary mt-4 inline-flex">Xem sản phẩm</Link></div> : <>
       <div className="mt-5 flex flex-wrap gap-3"><button type="button" className="btn-outline" onClick={()=>{setError('');resource.reload();}} disabled={resource.loading}>Cập nhật giá và tồn kho</button><button type="button" className="btn-outline" onClick={()=>{setError('');clearCart();}}>Xóa giỏ hàng</button><Link to="/catalog" className="btn-outline">Tiếp tục mua sắm</Link></div>
       {resource.loading && <p role="status" className="mt-4">Đang xác nhận catalog từ Flask…</p>}
@@ -55,7 +56,7 @@ export default function CartPage() {
           <p className="mt-3 text-xs leading-5 text-stone-600">Tổng giá bán hiện tại × số lượng. Backend sẽ tính lại và xác nhận tồn kho trong transaction khi tạo đơn.</p>
           {quote&&!quote.valid&&<p className="mt-3 text-sm text-red-800">Cần xử lý dòng hàng không hợp lệ trước khi đặt hàng.</p>}
           {quote?.valid&&cart.length&&status!=='loading'&&status!=='error'&&(!user||user.role==='CUSTOMER')?<Link to="/checkout" className="btn-primary mt-5 w-full">{user?'Tiến hành tạo đơn':'Đăng nhập để đặt hàng'}</Link>:<button type="button" disabled className="btn-primary mt-5 w-full">Chưa thể đặt hàng</button>}
-          <p className="mt-3 text-xs">Muốn sử dụng luồng đặt hàng có sẵn: <NativeLink path="/">mở Flask</NativeLink>. Giỏ React không được chuyển sang Flask.</p>
+          <p className="mt-3 text-xs">Sau khi tạo đơn thành công, hàng được chuyển sang đơn chờ thanh toán. Các sản phẩm thêm sau đó vẫn nằm trong giỏ.</p>
         </aside>
       </div>
     </>}

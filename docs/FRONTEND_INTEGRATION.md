@@ -70,3 +70,5 @@ UI.6.2: React /order GET danh sách owner, link detail/payment/cancel, không l�
 UI.6.3: yêu thích theo CUSTOMER qua GET/PUT/DELETE /api/customer/favorites, nút ở catalog/detail, danh sách /wishlist; read-back, no storage, 69 Node tests dự kiến, 11 E2E. Chờ kiểm thử.
 
 UI.6.3 đã PASS 11/11 E2E local/CI. Quy trình mới: CI gate từng commit, local tổng hợp tại mốc tích hợp qua scripts/run_all_tests.py. Xem docs/FULL_REGRESSION.md. Không bỏ giai đoạn hay sửa kết quả cũ.
+
+Checkout: cart hiển thị riêng đơn PENDING_PAYMENT theo owner từ API, không tự thêm hàng đã giữ kho trở lại giỏ; link resume, không redirect Flask. Chờ CI.

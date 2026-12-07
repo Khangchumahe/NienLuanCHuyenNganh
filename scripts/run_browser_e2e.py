@@ -799,6 +799,48 @@ class Suite:
         self.goto(p,"/product/"+str(pid))
         self.expect(add).to_have_attribute("aria-pressed","false")
 
+    def checkout_navigation_resume(self):
+        p=self.new_page()
+        self.login_api(p,self.register_api(p))
+        order,variant,before=self.create_order(p)
+        self.expect(p.get_by_text("Đơn đã được lưu, bạn có thể thanh toán sau.",exact=True)).to_be_visible()
+        nav=p.get_by_role("navigation",name="Điều hướng chính")
+        nav.get_by_role("link",name="Sản phẩm",exact=True).click()
+        self.expect(p).to_have_url(re.compile(r"#/catalog$"))
+        nav.get_by_role("link",name="Giỏ hàng (0)",exact=True).click()
+        pending=p.get_by_role("region",name="Đơn đang chờ thanh toán")
+        card=pending.locator("article").filter(has_text=order["order_code"])
+        self.expect(card).to_contain_text("Chờ thanh toán")
+        self.expect(card).to_contain_text(f"{order['total_amount']:,}".replace(",","."))
+        self.expect(p.get_by_text("Giỏ hàng đang trống.",exact=True)).to_be_visible()
+        p.reload()
+        self.expect(card).to_have_count(1)
+        detail=self.api(p,"/api/customer/orders/"+str(order["order_id"]))
+        assert detail["order"]["status"]=="PENDING_PAYMENT"
+        assert len(detail["items"])==1 and detail["items"][0]["variant_id"]==variant["id"]
+        assert self.stock(variant["id"])==before-1
+        # Purchase another SKU into the browser cart without touching the old order.
+        product,_=self.product(p)
+        other=next(v for v in product["variants"] if v["size"]=="M")
+        other_before=self.stock(other["id"])
+        self.add(p,product,other)
+        self.goto(p,"/cart")
+        self.expect(p.get_by_role("heading",name="Giỏ hàng (1)",exact=True)).to_be_visible()
+        card.get_by_role("link",name="Tiếp tục thanh toán").click()
+        self.expect(p.get_by_text(re.compile(order["transaction_code"]))).to_be_visible()
+        methods=self.api(p,"/api/payment/test-cards")
+        visa=next(x for x in methods["cards"] if x["id"]=="visa_success")
+        self.pay(p,"visa_success",visa["otp"],200)
+        self.goto(p,"/cart")
+        self.expect(p.get_by_role("heading",name="Giỏ hàng (1)",exact=True)).to_be_visible()
+        self.expect(pending.get_by_text("Không có đơn đang chờ thanh toán.",exact=True)).to_be_visible()
+        rows=p.evaluate("JSON.parse(localStorage.getItem('aura-fashion:cart-ui4'))")
+        assert rows==[{"product_id":product["id"],"variant_id":other["id"],"quantity":1}]
+        assert self.stock(variant["id"])==before-1
+        assert self.stock(other["id"])==other_before
+        listed=self.api(p,"/api/customer/orders")["orders"]
+        assert len(listed)==1 and listed[0]["id"]==order["order_id"] and listed[0]["status"]=="PAID"
+
     def customer_order_history(self):
         p=self.new_page()
         self.goto(p,"/order")
@@ -921,6 +963,7 @@ def main():
                                 ("momo_wallet_success",lambda:suite.payment("momo_wallet")),
                                 ("owner_cancel_restore",suite.cancel_and_owner),
                                 ("customer_order_history",suite.customer_order_history),
+                                ("checkout_navigation_resume",suite.checkout_navigation_resume),
                                 ("customer_favorites",suite.customer_favorites),
                                 ("customer_reviews",suite.customer_reviews),
                                 ("admin_dashboard_system",suite.admin_dashboard_system),
@@ -948,7 +991,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==17 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==18 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

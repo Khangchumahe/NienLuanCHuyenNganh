@@ -23,6 +23,7 @@ export default function CheckoutOrder({params}){
   return <div className="shell py-10"><h1 className="display text-4xl">Đối chiếu đơn hàng</h1>
     {user?.role!=='CUSTOMER'?<p className="mt-4">Chỉ dành cho CUSTOMER.</p>:!id?<p role="alert" className="mt-4">ID đơn hàng không hợp lệ.</p>:!current?<p role="status" className="mt-4">Đang đọc đơn từ Flask…</p>:current.error?<p role="alert" className="mt-4 text-red-800">{current.error}</p>:<section className="card mt-6 p-6">
       <p className="font-semibold">{current.data.order.order_code}</p><p className="mt-2">Trạng thái: {current.data.order.status}</p><p className="mt-2">Tổng tiền: {formatVnd(current.data.order.total_amount)}</p>
+      {current.data.order.status==='PENDING_PAYMENT'&&<div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm"><p className="font-semibold">Đơn đã được lưu, bạn có thể thanh toán sau.</p><p className="mt-1">Hàng đã đặt được giữ kho trong đơn này, không còn trong giỏ. Rời trang không hủy đơn; mở Đơn hàng của tôi hoặc Giỏ hàng để tiếp tục khi đơn vẫn đang chờ thanh toán.</p><Link to="/catalog" className="mt-2 inline-block underline">Tiếp tục mua sắm</Link></div>}
       <h2 className="mt-5 font-semibold">Sản phẩm đã đặt</h2>
       {current.data.items.map(item=><div key={item.variant_id} className="mt-3 border-b pb-2 text-sm">{item.name} · {item.sku} · {item.color}/{item.size} · SL {item.quantity} · {formatVnd(item.subtotal)}</div>)}
       <h2 className="mt-5 font-semibold">Lịch sử trạng thái</h2>

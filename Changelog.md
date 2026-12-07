@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-08 — UX checkout: tìm lại đơn chờ khi rời thanh toán
+
+- CI 51d9ae9 backend 47877769303, browser 47877769097, full 47877769049 đều success. User xác nhận Gemini preflight văn bản 2xx 1/1 trên local, chưa xác minh toàn bộ tool calling. User báo giỏ về 0 khi điều hướng từ order/payment sang catalog. Kiểm tra CheckoutPage: consumeCheckout chạy sau API xác nhận tạo đơn, không do catalog. Ảnh có transaction 374.000đ. Không khôi phục cart tự động hoặc tạo đơn trùng, không sửa DB/stock.
+- Thêm PendingOrders ở cart, owner CUSTOMER GET /api/customer/orders, lọc PENDING_PAYMENT, loading/error/retry, link tiếp tục từng đơn và tất cả đơn. Thông báo trước/sau tạo đơn và trang detail rằng hàng đã chuyển sang đơn, rời trang không hủy, giỏ mới độc lập. Bỏ link chuyển Flask ở cart. Thêm E2E checkout_navigation_resume: tạo đơn, đi qua catalog, cart trống nhưng có đơn pending, F5, thêm SKU khác, tiếp tục và thanh toán, xác minh giỏ mới còn, kho không trừ lần hai và chỉ 1 đơn. 18 scenario dự kiến, chờ CI. Không sửa backend/evaluator hoặc merge.
+
 ## 2026-12-08 — Stylist: giới hạn ngữ cảnh sau chuyển chủ đề
 
 - CI 06b997b: frontend 47875456100 PASS, browser 47875456026 PASS (17 scenario), backend 47875456571 FAIL 1/536 (535 PASS + 26 subtests), full 47875456115 FAIL. Test unrelated_turn_breaks_size_chain phát hiện loop cũ vẫn quét lịch sử sau khi gặp chủ đề không liên quan. Sửa nhánh nối giới tính/số đo trả về ngay khi gặp chủ đề khác; vẫn cho phép câu catalog/số đo ngay trước đó. Thêm 2 regression tests; không bỏ test fail, giữ nguyên lịch sử. CI mới cần xác nhận. Nhánh backend đóng băng và U3.5 không đổi.

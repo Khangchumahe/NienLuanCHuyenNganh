@@ -35,3 +35,5 @@ UI.6.4 và UI.7: reviews + dashboard/system + staff order + admin catalog/invent
 UI.8 candidate: responsive_smoke viewport 390px, 16 scenario. Chờ CI và UX review.
 
 Manual-entry payment: E2E nhập thẻ/expiry/CVV/phone/OTP qua form, kiểm tra sai CVV/hạn/OTP, card ngoài fixture bị chặn, cả hai ví, không redirect. Tổng 16 scenario, 85 Node tests dự kiến. Chờ CI.
+
+Checkout UX: checkout_navigation_resume xác minh điều hướng catalog/cart, đơn pending vẫn có, F5, cart mới giữ nguyên sau thanh toán đơn cũ. 18 scenario dự kiến, chờ CI.
