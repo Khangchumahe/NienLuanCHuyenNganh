@@ -18,10 +18,10 @@ export function normalizeProduct(p) {
   const validPrice = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
   const price = validPrice(p.discount_price) ? p.discount_price : validPrice(p.price) ? p.price : null;
   const totalStock = variants.length && variants.every(v => v.stock !== null) ? variants.reduce((sum,v)=>sum+v.stock,0) : Number.isInteger(p.total_stock) && p.total_stock >= 0 ? p.total_stock : null;
-  return { id:Number(p.id), name:p.name, category:p.category_name || '', material:p.material || '', style:p.style || '', description:p.description || '', sizeGuide:p.size_guide || '', image:imageUrl(p.image_url), price, originalPrice:validPrice(p.price) && price !== null && p.price > price ? p.price : null, variants, totalStock };
+  return { id:Number(p.id), published:p.is_published === undefined ? undefined : p.is_published === true || p.is_published === 1, name:p.name, category:p.category_name || '', material:p.material || '', style:p.style || '', description:p.description || '', sizeGuide:p.size_guide || '', image:imageUrl(p.image_url), price, originalPrice:validPrice(p.price) && price !== null && p.price > price ? p.price : null, variants, totalStock };
 }
 export async function fetchCatalog(path, signal, fetcher = fetch) {
-  const response = await fetcher(path, { credentials:'same-origin', headers:{ Accept:'application/json' }, signal });
+  const response = await fetcher(path, { credentials:'same-origin', cache:'no-store', headers:{ Accept:'application/json' }, signal });
   let payload;
   try { payload = await response.json(); } catch { throw new Error(`Backend không trả JSON (HTTP ${response.status}). Kiểm tra Flask cổng 5000.`); }
   if (!response.ok || payload.success !== true) throw new Error(payload.error || payload.message || `Backend HTTP ${response.status}`);

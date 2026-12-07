@@ -20,3 +20,5 @@ Nguồn: app.py và các module đăng ký route ở commit e38d4b6073ae3aef3977
 Không có contract cho sàn diễn, loyalty/điểm thưởng, NFC, salon, OAuth, passkey, bản tin, địa chỉ/hotline giả hay điểm AI %. Bỏ các entrypoint đang chạy; source prototype giữ làm tham khảo, không dùng như chức năng thật. Chính sách nguồn config/store_policies.json: đổi trả 7 ngày còn tem mác, miễn phí vận chuyển đơn từ 500.000đ; giao diện hỏi Stylist thay vì tự đặt chính sách. Không hardcode chính sách khác. Link Flask chỉ dành local dev, cần thiết kế URL deployment riêng khi triển khai.
 
 Thứ tự: xác minh đúng phiên bản UI.3 và kiểm thử lại; UI.4 giỏ variant, UI.5 checkout/payment, UI.6 profile/orders/favorites/reviews, UI.7a admin/staff, UI.7b hồi quy/bảo mật/CI. Không skip, không thêm nghiệp vụ không có backend nếu chưa thống nhất.
+
+UI.4: giỏ React theo variant ID đã viết, client-only shopping list; checkout/payment vẫn chưa nối, đang chờ kiểm thử local. Không có cart API riêng nên không tự tạo API. Flask vẫn là nguồn giá/tồn kho và transaction.

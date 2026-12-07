@@ -3,6 +3,7 @@ import { ChevronDown, Heart, LogOut, Search, ShoppingBag, User, UserRound, Packa
 import { Link, navigate, useRoute } from '../lib/router';
 import { managementLinks, nativeUrl } from '../lib/nativePages';
 import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
 
 const NAV = [
   { label: 'Bộ sưu tập', to: '/', match: (p) => p === '/' },
@@ -12,6 +13,7 @@ const NAV = [
 
 export default function Header({ onSearch }) {
   const { path } = useRoute();
+  const {cartCount}=useStore();
   const { user, status, busy, error, logout, refresh } = useAuth();
   const [menu, setMenu] = useState(false);
   const ref = useRef(null);
@@ -44,7 +46,7 @@ export default function Header({ onSearch }) {
             </Link>
           ))}
           <Link to="/cart" className={linkCls(path.startsWith('/cart'))}>
-            Giỏ hàng
+            Giỏ hàng ({cartCount})
           </Link>
         </nav>
 

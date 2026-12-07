@@ -46,3 +46,7 @@ UI.2: local 10/10 PASS theo xác nhận người dùng; CI frontend 47829877080,
 - Đăng ký thành công, đăng ký trùng báo lỗi, đăng nhập sai bị từ chối, đăng nhập đúng hiển thị tên/email/role CUSTOMER từ /me. Reload giữ session nếu Flask secret còn nguyên; truy cập /account hoặc /profile khi chưa login chuyển /login, quay lại trang hợp lệ sau login. Logout POST kèm CSRF và /me sau logout 401; network failure không tự báo thành công. Kiểm tra localStorage không có password, token hoặc user; mock cart/order tạm khóa. Chạy node --test tests/*.test.mjs và npm run build; kiểm thử hồi quy UI.2. Không dùng tài khoản thật.
 
 UI.3a: xem ma trận FRONTEND_BACKEND_MATRIX.md. Local log 6 tests/v2 key => cần xác minh commit và kiểm thử UI.3 lại. Không triển khai UI.4 trước khi xác nhận.
+
+## UI.4 — Cart & Inventory
+
+UI.3/UI.3a: 21/21 PASS tại 2e2db1d. Giỏ React chứa duy nhất product_id, variant_id, quantity, không dùng mock và không trừ tồn kho. GET /api/products/:id trước add; GET /api/products để đối chiếu giá/tồn kho trong giỏ, nút reload. Giới hạn 30 dòng/20 chiếc mỗi biến thể; lỗi mạng không báo giá xác nhận; giỏ chỉ local browser, không giữ hàng, không chia sẻ sang Flask. Checkout UI.5 chưa nối. Kiểm thử thêm S 2 chiếc (758000), thêm S 1 (1137000), M 1 (1516000); không vượt S13; XL tối đa20 dù tồn34; F5 giữ giỏ; cập nhật/xóa; lỗi backend; giá/tồn kho thay đổi chỉ thử bằng fixture hoặc DB demo riêng, không DB thực nghiệm. Kiểm thử hồi quy UI.2/3, Node 27 tests, build và CI.

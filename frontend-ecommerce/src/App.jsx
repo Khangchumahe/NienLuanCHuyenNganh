@@ -3,6 +3,7 @@ import { StoreProvider } from './context/StoreContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import SessionAccount from './pages/SessionAccount';
 import NativeFeature from './pages/NativeFeature';
+import CartPage from './pages/LiveCart';
 import Layout from './components/Layout';
 
 import { LiveHome, LiveCatalog, LiveDetail } from './pages/LiveCatalog';
@@ -20,7 +21,7 @@ const ROUTES = [
   { path: '/', component: LiveHome },
   { path: '/catalog', component: LiveCatalog },
   { path: '/product/:id', component: LiveDetail },
-  { path: '/cart', component: () => <NativeFeature title="Giỏ hàng và đặt hàng" /> },
+  { path: '/cart', component: CartPage },
   { path: '/wishlist', component: () => <NativeFeature title="Sản phẩm yêu thích" path="/customer" />, auth: true },
   { path: '/stylist', component: ChatbotWidget },
   { path: '/login', component: LoginPage, bare: true },
@@ -55,7 +56,7 @@ export default function App() {
     <AuthProvider><StoreProvider>
       <RouterProvider>
         <div className="bg-amber-50 px-4 py-2 text-center text-xs text-amber-900" role="note">
-          AURA · UI.3a — Catalog, Stylist và xác thực Flask. Nghiệp vụ chưa nối React có đường dẫn sang giao diện Flask thật. Chỉ dùng dữ liệu thử nghiệm.
+          AURA · UI.4 — Catalog, Stylist, xác thực Flask và giỏ hàng theo biến thể thật. Chưa tích hợp checkout React. Chỉ dùng dữ liệu thử nghiệm.
         </div>
         <Routes />
       </RouterProvider>

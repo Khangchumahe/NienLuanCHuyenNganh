@@ -22,7 +22,7 @@ function Product({ product }) {
       {typeof product.price === 'number' && Number.isFinite(product.price) && <p className="mt-1 text-sm">{currency.format(product.price)}</p>}
       {product.material && <p className="mt-1 text-xs text-zinc-700">{product.material}</p>}
       {Array.isArray(product.available_colors) && product.available_colors.length > 0 && <p className="mt-1 text-xs">Màu: {product.available_colors.join(', ')}</p>}
-      <p className="mt-2 text-[11px] text-stone-500">{isProductId(product.id) && <Link to={`/product/${product.id}`} className="link-underline">Xem chi tiết sản phẩm</Link>} · Chưa nối giỏ hàng React.</p>
+      <p className="mt-2 text-[11px] text-stone-500">{isProductId(product.id) && <Link to={`/product/${product.id}`} className="link-underline">Xem chi tiết sản phẩm</Link>} · Chọn biến thể tại trang chi tiết để thêm vào giỏ.</p>
     </div>
   </article>;
 }
@@ -88,7 +88,7 @@ export default function ChatbotWidget({ query }) {
         <button type="button" disabled={busy} onClick={() => { setMsgs([GREETING]); setFailure(''); setInput(''); if(productId) navigate('/stylist'); }} className="btn-primary w-full"><Plus className="size-4" /> Cuộc tư vấn mới</button>
         <p className="eyebrow mt-7">Tích hợp thử nghiệm</p>
         <p className="mt-2 text-sm leading-6 text-stone-700">Tin nhắn gửi tới Flask, không dùng reply mẫu hoặc điểm AI giả. Quyền truy cập đơn hàng do session Flask quyết định; giao diện không tự gửi user ID.</p>
-        <p className="mt-4 text-xs text-stone-600">Catalog, chi tiết và đăng nhập dùng Flask. Giỏ hàng và thanh toán chưa tích hợp.</p>
+        <p className="mt-4 text-xs text-stone-600">Catalog, chi tiết và đăng nhập dùng Flask. Giỏ hàng theo biến thể thật; checkout và thanh toán chưa tích hợp.</p>
       </aside>
       <section className="flex min-w-0 flex-col">
         <header className="border-b border-stone-100 px-6 py-4">
