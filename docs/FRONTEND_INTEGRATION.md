@@ -62,3 +62,5 @@ UI.5.1 20/20 PASS. Backend contract mới trên frontend branch: owner GET /api/
 ## Browser automation
 
 Xem docs/BROWSER_E2E.md. Từ UI.5.2 ưu tiên E2E thật và CI; giữ các kết quả thủ công đã xác nhận trước đây. Không đánh dấu những mục không được assert.
+
+UI.6.1: profile CUSTOMER cập nhật full_name/phone qua PATCH /api/customer/profile, đọc lại /me trước success, giữ email/ID/role chỉ đọc. 55 Node tests dự kiến, 9 E2E scenario, CI. Không yêu cầu checklist thủ công dài.

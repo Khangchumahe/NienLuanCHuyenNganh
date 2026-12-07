@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — UI.5.2: E2E PASS và chuyển UI.6.1
+
+- Người dùng xác nhận Windows E2E 8/8 PASS, 0 fail, 0 runner errors tại 20261207T143012-2a4313c2; tổng 8 scenario 23.562s. CI Browser E2E 47842220435 và backend CI 47842220501 tại 8ef6b4b PASS. Chốt luồng nghiệp vụ chính UI.5.2 theo E2E, không ghi 24/24 checklist thủ công. Không sửa lịch sử. Rules mode, database tạm; không đánh giá chất lượng Gemini, idempotency đa thiết bị hay expiry scheduler.
+- UI.6.1: thêm form cập nhật họ tên/điện thoại theo PATCH /api/customer/profile; CSRF, CUSTOMER, chỉ gửi full_name/phone, kiểm tra giới hạn đúng backend. Sau PATCH đọc lại /api/auth/me trước khi báo thành công và đồng bộ header/session. Email/ID/role chỉ đọc, không thêm chức năng đổi mật khẩu/địa chỉ giả. Thêm 6 Node tests (dự kiến 55) và 1 E2E customer_profile (dự kiến 9 scenario); kiểm tra dữ liệu thật, CSRF, reload, optional phone, không PII storage, spoof ID/role/email không đổi quyền. CI/local chưa xác nhận commit này. Không sửa backend/evaluator, không merge.
+
 ## 2026-12-07 — E2E: đối chiếu kết quả Windows và sửa assertion nhóm sản phẩm
 
 - Local headless 20261207T142435-6278cf48: 7/8 scenario PASS; headed 20261207T142531-e4a9dcc4: 7 scenario PASS, catalog_stylist FAIL, tổng báo 2 fail (chưa có JSON để xác định lỗi runner bổ sung). Chromium cài thành công. CI 47841102739 xác nhận 7/8, cùng lỗi heading chính xác Áo Sơ Mi Nam Oxford; backend CI 47841102702 PASS. Giữ nguyên kết quả lịch sử, chưa đóng UI.5.2.

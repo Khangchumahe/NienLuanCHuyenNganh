@@ -26,3 +26,5 @@ UI.4: giỏ React theo variant ID đã viết, client-only shopping list; checko
 UI.5.1: đã viết tạo đơn CUSTOMER và đọc lại đơn theo owner, chưa tích hợp payment/cancel React. Không có checkout idempotency server; marker chỉ chống gửi lại nhầm trên trình duyệt. Không gọi cổng thanh toán thật. Chờ kiểm thử.
 
 UI.5.2: nối process-card/test-cards và cancel owner, bổ sung pending payment metadata trong owner detail trên frontend branch; không sử dụng simulate-callback trực tiếp, không gọi webhook từ client, không gọi gateway thật. Chờ kiểm thử. UI.6 tiếp tục danh sách đơn/hồ sơ/yêu thích/đánh giá.
+
+UI.6.1: đã viết cập nhật hồ sơ CUSTOMER qua PATCH /api/customer/profile, chỉ tên/điện thoại, đọc lại /me. Chờ CI/E2E. Địa chỉ chỉ thuộc checkout hiện tại, không tạo address book.

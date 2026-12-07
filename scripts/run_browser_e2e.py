@@ -281,6 +281,73 @@ class Suite:
         self.goto(p,"/account")
         self.expect(p).to_have_url(re.compile(r"#/login\?next="))
 
+    def customer_profile(self):
+        p=self.new_page()
+        email=self.register_api(p)
+        self.login_api(p,email)
+        initial=self.api(p,"/api/auth/me")["user"]
+        self.goto(p,"/profile")
+        self.expect(p.get_by_role("heading",name="Cập nhật hồ sơ")).to_be_visible()
+        name=p.get_by_label("Họ tên",exact=True)
+        phone=p.get_by_label("Điện thoại",exact=True)
+        submit=p.get_by_role("button",name="Lưu hồ sơ",exact=True)
+        self.expect(name).to_have_value(NAME)
+        self.expect(phone).to_have_value(PHONE)
+        self.expect(submit).to_be_disabled()
+        # Missing CSRF must be denied; no changes in the database.
+        denied=p.request.patch("/api/customer/profile",data={"full_name":"No CSRF","phone":""})
+        assert denied.status==403,denied.status
+        assert self.api(p,"/api/auth/me")["user"]["full_name"]==NAME
+        updated_name="AURA Profile Updated"
+        updated_phone="0987654321"
+        name.fill(updated_name)
+        phone.fill(updated_phone)
+        p.get_by_role("button",name="Hoàn tác chỉnh sửa").click()
+        self.expect(name).to_have_value(NAME)
+        self.expect(phone).to_have_value(PHONE)
+        name.fill("   ")
+        submit.click()
+        self.expect(p.get_by_role("alert").filter(has_text="Họ tên")).to_be_visible()
+        assert self.api(p,"/api/auth/me")["user"]["full_name"]==NAME
+        name.fill(updated_name)
+        phone.fill(updated_phone)
+        with p.expect_response(lambda r:r.url==self.base+"/api/customer/profile" and r.request.method=="PATCH") as pending:
+            submit.click()
+        response=pending.value
+        assert response.status==200,response.status
+        assert response.request.post_data_json=={"full_name":updated_name,"phone":updated_phone}
+        assert response.request.headers.get("x-csrf-token")
+        self.expect(p.get_by_text("Đã cập nhật hồ sơ từ SQLite.",exact=True)).to_be_visible()
+        self.expect(p.locator("dl").get_by_text(updated_name,exact=True)).to_be_visible()
+        me=self.api(p,"/api/auth/me")["user"]
+        assert me["id"]==initial["id"] and me["email"]==email and me["role"]=="CUSTOMER"
+        assert me["full_name"]==updated_name and me["phone"]==updated_phone
+        with closing(sqlite3.connect(self.db)) as conn:
+            assert conn.execute("SELECT full_name,phone,email,role FROM users WHERE id=?",(me["id"],)).fetchone()==(updated_name,updated_phone,email,"CUSTOMER")
+        p.reload()
+        self.expect(name).to_have_value(updated_name)
+        self.expect(phone).to_have_value(updated_phone)
+        # Phone can be cleared under the actual backend contract.
+        phone.fill("")
+        with p.expect_response(lambda r:r.url==self.base+"/api/customer/profile" and r.request.method=="PATCH") as pending:
+            submit.click()
+        assert pending.value.status==200
+        self.expect(p.get_by_text("Đã cập nhật hồ sơ từ SQLite.",exact=True)).to_be_visible()
+        assert self.api(p,"/api/auth/me")["user"]["phone"] in ("",None)
+        storage=p.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
+        assert updated_name not in storage and updated_phone not in storage and email not in storage and "csrf" not in storage.lower()
+        other=self.new_page()
+        assert other.request.patch("/api/customer/profile",data={"full_name":"Anonymous","phone":""}).status==401
+        other_email=self.register_api(other)
+        self.login_api(other,other_email)
+        other_me=self.api(other,"/api/auth/me")
+        # Spoofed ID/role/email cannot change the original owner or privileges.
+        response=other.request.patch("/api/customer/profile",data={"full_name":"Other Customer","phone":"","user_id":me["id"],"role":"ADMIN","email":email},headers={"X-CSRF-Token":other_me["csrf_token"]})
+        assert response.status==200,response.status
+        actual=self.api(other,"/api/auth/me")["user"]
+        assert actual["id"]==other_me["user"]["id"] and actual["role"]=="CUSTOMER" and actual["email"]==other_email
+        assert self.api(p,"/api/auth/me")["user"]["full_name"]==updated_name
+
     def add(self,p,product,variant,quantity=1):
         self.goto(p,"/product/"+str(product["id"]))
         p.get_by_role("button",name=re.compile(re.escape(variant["sku"])+r"\b")).click()
@@ -449,6 +516,7 @@ def main():
                             for name,case in [
                                 ("catalog_stylist",suite.catalog_stylist),
                                 ("authentication",suite.auth),
+                                ("customer_profile",suite.customer_profile),
                                 ("cart",suite.cart),
                                 ("credit_otp_decline_success",lambda:suite.payment("visa_success",True)),
                                 ("atm_success",lambda:suite.payment("napas_ncb_success")),
@@ -475,7 +543,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==8 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==9 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

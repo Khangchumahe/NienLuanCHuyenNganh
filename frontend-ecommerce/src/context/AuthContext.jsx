@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { loginSession, logoutSession, readSession, registerAccount } from '../lib/authApi';
+import { loginSession, logoutSession, readSession, registerAccount, updateCustomerProfile } from '../lib/authApi';
 
 const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
@@ -47,7 +47,31 @@ export function AuthProvider({ children }) {
     await logoutSession(session.csrfToken);
     setSession(null); setStatus('anonymous');
   });
-  return <AuthContext.Provider value={{ user: session?.user ?? null, csrfToken: session?.csrfToken ?? null, status, busy, error, refresh, login, register, logout }}>{children}</AuthContext.Provider>;
+  const saveProfile = values => run(async () => {
+    if (status !== 'authenticated' || session?.user.role !== 'CUSTOMER') throw new Error('Chỉ dành cho tài khoản CUSTOMER.');
+    const uid=session.user.id;
+    try {
+      await updateCustomerProfile(values,session.csrfToken);
+    } catch (err) {
+      if (err.status === 401) { setSession(null); setStatus('anonymous'); }
+      throw err;
+    }
+    // Never replace session identity with locally edited values.
+    // Read back the authoritative database record before reporting success.
+    let fresh;
+    try { fresh=await readSession(); }
+    catch {
+      setSession(null); setStatus('error');
+      throw new Error('Đã gửi cập nhật nhưng chưa đọc lại được hồ sơ. Hãy thử kiểm tra phiên, không gửi lại tự động.');
+    }
+    if (!fresh || fresh.user.id !== uid || fresh.user.role !== 'CUSTOMER') {
+      setSession(null); setStatus(fresh ? 'error' : 'anonymous');
+      throw new Error('Phiên đã thay đổi. Hãy kiểm tra lại phiên trước khi tiếp tục.');
+    }
+    setSession(fresh);
+    return fresh.user;
+  });
+  return <AuthContext.Provider value={{ user: session?.user ?? null, csrfToken: session?.csrfToken ?? null, status, busy, error, refresh, login, register, logout, saveProfile }}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {
   const value = useContext(AuthContext);
