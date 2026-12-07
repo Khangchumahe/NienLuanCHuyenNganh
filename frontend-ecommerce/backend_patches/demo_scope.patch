@@ -1,0 +1,17 @@
+diff --git a/services/agentic_rag.py b/services/agentic_rag.py
+--- a/services/agentic_rag.py
++++ b/services/agentic_rag.py
+@@ -1081,6 +1081,13 @@
+                           "local", intent="OUT_OF_SCOPE")
+         if re.search(r"\b(?:quan ca phe|quan an|nha hang) (?:nao|o dau|gan|ngon)\b", normalized):
+             return _reply(user_query, OUT_OF_SCOPE, "local", intent="OUT_OF_SCOPE")
++        # Narrow standalone non-fashion questions; do not reject clothing colours
++        # or requests such as "thoi tiet hom nay mac gi".
++        if re.fullmatch(
++                r"(?:gia vang(?: (?:hom nay|hien tai|bay gio))?(?: (?:sao|the nao|bao nhieu|la bao nhieu))?"
++                r"|thoi tiet(?: (?:hom nay|ngay mai|hien tai))?(?: (?:sao|the nao))?)", normalized):
++            return _reply(user_query, OUT_OF_SCOPE, "local", intent="OUT_OF_SCOPE")
++
+         identity = identity_answer(normalized)
+         if identity:
+             return _reply(user_query, identity, "local", intent="GREETING")

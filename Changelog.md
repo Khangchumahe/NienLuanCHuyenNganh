@@ -303,3 +303,7 @@
 - Thêm `/api/categories`, `/api/health`, pagination sản phẩm/đơn admin và `docs/openapi.yaml`.
 - Thêm biến cấu hình mới trong `.env.example` và hướng dẫn cấu hình trong README.
 - Xác minh cuối: `pytest -q` — 176 passed, 26 subtests passed; 19 test functions mới được thêm.
+
+
+## Frontend baseline import - UI.2 (2026-12-07)
+- Import exact reviewed AURA_UI_Catalog_API.zip (73 files; SHA-256 9bc627bd560343d7b40ae93852a3542646e48cf7df38db1bae05df24e8f3af34). UI checklist 5/8 confirmed, 3 pending. No backend patch applied; U3.5 unchanged.
