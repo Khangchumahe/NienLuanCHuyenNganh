@@ -21,6 +21,6 @@ export default function ManageVariants({params}){
     {!id&&<p role="alert">ID sản phẩm không hợp lệ.</p>}<RemoteStatus resource={r}/><MutationStatus mutation={m}/>
     {Array.isArray(rows)&&<><section className="card p-5 space-y-4"><h2 className="display text-2xl">SKU và tồn kho</h2>{rows.map(v=><article key={v.id} className="border-b pb-4"><p className="font-semibold">{v.sku} · {v.color} / {v.size}</p><p className="text-sm">Tồn hiện tại: {v.stock_quantity}</p><StockForm key={v.id+':'+r.revision} variant={v} mutation={m}/></article>)}{!rows.length&&<p>Chưa có biến thể.</p>}</section>
       {user.role==='ADMIN'&&<form className="card mt-5 p-5" onSubmit={submit}><h2 className="display text-2xl">Tạo biến thể</h2><div className="grid gap-3 sm:grid-cols-2 mt-4">{[['sku','SKU'],['color','Màu'],['size','Size'],['stock_quantity','Tồn ban đầu']].map(([k,label])=><label className="text-sm" key={k}>{label}<input required className="field mt-1" type={k==='stock_quantity'?'number':'text'} min={k==='stock_quantity'?0:undefined} step={k==='stock_quantity'?1:undefined} maxLength={k==='stock_quantity'?undefined:100} value={form[k]} disabled={m.busy} onChange={e=>setForm(old=>({...old,[k]:e.target.value}))}/></label>)}</div><button className="btn-primary mt-4" disabled={m.busy}>Thêm biến thể</button></form>}
-      <p className="mt-4 text-xs">Backend hỗ trợ tạo biến thể và sửa tồn, chưa có API sửa SKU/màu/size hoặc xóa biến thể.</p></>}
+      </>}
   </ManageShell>;
 }
