@@ -39,3 +39,6 @@ evaluation/results/judge_cache.json
 /frontend-ecommerce/dist/
 
 /artifacts/test-suite/
+
+# Independent mock payment data
+mock_payment.sqlite3*
