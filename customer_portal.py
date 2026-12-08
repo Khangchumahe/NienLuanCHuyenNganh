@@ -50,7 +50,7 @@ def register_customer_routes(app, require_login, require_csrf):
                     ORDER BY id LIMIT 1""", (order_id,)).fetchone()
                 if row and row['amount'] == order['total_amount']:
                     payment = dict(row)
-            gateway = c.execute('SELECT provider,state FROM gateway_attempts WHERE order_id=?', (order_id,)).fetchone()
+            gateway = c.execute('SELECT provider,state,result_code FROM gateway_attempts WHERE order_id=?', (order_id,)).fetchone()
             return jsonify(success=True, order=dict(order), items=[dict(x) for x in items],
                            history=[dict(x) for x in history], payment=payment,
                            **({'gateway':dict(gateway)} if gateway else {}))
