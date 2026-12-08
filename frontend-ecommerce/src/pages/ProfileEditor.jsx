@@ -17,13 +17,12 @@ export default function ProfileEditor() {
     try {
       profileBody({name,phone});
       await saveProfile({name,phone});
-      setNotice('Đã cập nhật hồ sơ từ SQLite.');
+      setNotice('Đã cập nhật hồ sơ.');
     } catch(err){setFailure(err.message||'Chưa xác nhận được cập nhật. Hãy kiểm tra lại phiên.');}
   }
   function reset(){setName(user.name);setPhone(user.phone);setFailure('');setNotice('');}
   return <section className="card mt-6 max-w-2xl p-8">
     <h2 className="display text-2xl">Cập nhật hồ sơ</h2>
-    <p className="mt-3 text-sm text-stone-600">Chỉ sửa họ tên và điện thoại theo API hiện có. Email, ID và vai trò chỉ đọc. Chỉ dùng thông tin thử nghiệm.</p>
     <form onSubmit={submit} className="mt-5 space-y-4">
       <label className="block text-sm">Họ tên<input className="field mt-1" autoComplete="name" required maxLength={120} value={name} disabled={busy} onChange={e=>{setName(e.target.value);setNotice('');setFailure('');}}/></label>
       <label className="block text-sm">Điện thoại<input className="field mt-1" type="tel" autoComplete="tel" maxLength={30} value={phone} disabled={busy} onChange={e=>{setPhone(e.target.value);setNotice('');setFailure('');}}/></label>
