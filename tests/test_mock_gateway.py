@@ -56,3 +56,44 @@ def test_cancel_expire_invalid_signature(client):
     with m.db() as conn:
         conn.execute("UPDATE transactions SET expires=0 WHERE order_id=?",(second["orderId"],))
     assert query(client,second)["resultCode"]==1005
+
+
+@pytest.mark.parametrize("account,expected,stock_restored",[("wallet_ok","PAID",False),("wallet_low","CANCELLED",True)])
+def test_aura_signed_callback_and_stock(client,monkeypatch,account,expected,stock_restored):
+    from services import official_gateway as gw
+    from test_customer_payment_resume import _customer,_order,_stock
+    from app import app as aura
+    monkeypatch.setenv("APP_ENV","development")
+    monkeypatch.setenv("PAYMENT_MODE","mock")
+    class Health:
+        status=200
+        def __enter__(self): return self
+        def __exit__(self,*args): return False
+        def open(self,*args,**kwargs): return self
+    monkeypatch.setattr(gw,"build_opener",lambda *args:Health())
+    def transport(provider,action,body):
+        response=client.post("/api/"+action,json=body)
+        assert response.status_code==200
+        return response.json
+    monkeypatch.setattr(gw,"_post",transport)
+    def notify(row):
+        data={**m.result(row),"extraData":"","orderInfo":row["info"],"orderType":"momo_wallet",
+              "payType":row["method"],"responseTime":123456}
+        data["signature"]=m.signature({**data,"accessKey":m.ACCESS},m.IPN_KEYS)
+        response=aura.test_client().post("/payment/gateway/callback/momo",json=data)
+        assert response.status_code==204
+        return True
+    monkeypatch.setattr(m,"notify",notify)
+    buyer,uid=_customer()
+    order,variant,before=_order(uid)
+    path="/api/payment/gateway/"+str(order["order_id"])
+    headers={"X-CSRF-Token":"payment-test-csrf"}
+    assert buyer.post(path+"/start",json={"provider":"zalopay"},headers=headers).status_code==400
+    response=buyer.post(path+"/start",json={"provider":"momo","method":"captureWallet"},headers=headers)
+    assert response.status_code==200,response.json
+    hosted=response.json["gateway"]["pay_url"].removeprefix(m.ORIGIN)
+    for _ in range(2):
+        assert client.post(hosted,data={"account":account,"otp":"111111","action":"pay"},headers={"Origin":m.ORIGIN}).status_code==200
+    detail=buyer.get("/api/customer/orders/"+str(order["order_id"])).json
+    assert detail["order"]["status"]==expected
+    assert _stock(variant)==before-(0 if stock_restored else 1)
