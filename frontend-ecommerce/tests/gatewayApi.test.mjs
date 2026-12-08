@@ -17,3 +17,13 @@ test('start and reconcile send only provider or empty body with CSRF',async()=>{
  assert.deepEqual(JSON.parse(calls[1].options.body),{});
  assert.equal(calls[0].options.headers['X-CSRF-Token'],'csrf');
 });
+
+test('mock accepts only exact loopback hosted checkout URL',()=>{
+ const good='http://127.0.0.1:5001/pay/'+'a'.repeat(64);
+ assert.equal(sandboxUrl('momo',good,'mock'),good);
+ assert.equal(sandboxUrl('momo',good),null);
+ for(const u of [good+'?x=1',good.replace('127.0.0.1','localhost'),good.replace('5001','5002'),good.replace('/pay/','/api/'),'https://test-payment.momo.vn/pay']){
+   assert.equal(sandboxUrl('momo',u,'mock'),null);
+ }
+ assert.equal(gatewayView({available:['momo'],mode:'mock',gateway:{mode:'mock',provider:'momo',state:'OPEN',amount:1000,pay_url:good}}).gateway.pay_url,good);
+});
