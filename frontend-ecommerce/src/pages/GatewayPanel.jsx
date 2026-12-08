@@ -43,7 +43,7 @@ export default function GatewayPanel({order,csrfToken,authBusy,onBusy,onReload,o
       </>}
       {gateway.state!=='VERIFIED'&&!gateway.result_code&&<button type="button" className="btn-outline mt-3" disabled={disabled} onClick={()=>run(false)}>Kiểm tra kết quả</button>}
     </>:current.data.available.includes('momo')?<div className="mt-4 space-y-3">
-      {methods.map(([value,label])=><label key={value} className="flex items-center gap-3 rounded-lg border p-3"><input type="radio" name="momo-method" checked={method===value} onChange={()=>setMethod(value)} disabled={disabled}/>{label}</label>)}
+      {methods.map(([value,label])=><label key={value} className="flex items-center gap-3 rounded-lg border p-3"><input type="radio" name="momo-method" checked={method===value} onChange={()=>setMethod(value)} disabled={disabled}/>{value==='captureWallet'&&current.data.mode==='mock'?'Ví điện tử mẫu':label}</label>)}
       <button type="button" className="btn-primary !bg-[#a50064]" disabled={disabled} onClick={()=>run(true)}>{busy?'Đang xử lý…':'Thanh toán '+formatVnd(order.total_amount)}</button>
     </div>:<p className="mt-4 text-sm">Cổng thanh toán hiện chưa khả dụng.</p>}
     {notice&&<p role="alert" className="mt-3 text-sm text-red-800">{notice}</p>}
