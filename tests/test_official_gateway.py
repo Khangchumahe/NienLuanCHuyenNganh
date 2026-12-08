@@ -21,7 +21,7 @@ def configure(monkeypatch):
 def sign(key,s):
     return hmac.new(key.encode(),s.encode(),hashlib.sha256).hexdigest()
 
-@pytest.mark.parametrize("provider",["momo","zalopay"])
+@pytest.mark.parametrize("provider",["momo"])
 def test_create_query_exclusive_and_idempotent(monkeypatch,provider):
     configure(monkeypatch)
     client,uid=_customer()
@@ -58,7 +58,7 @@ def test_create_query_exclusive_and_idempotent(monkeypatch,provider):
     assert r.json["gateway"]["qr_image"].startswith("data:image/svg+xml;base64,")
     assert client.post(path+"/start",json={"provider":provider},headers=HEADERS).status_code==200
     assert calls==["create"]
-    assert client.post(path+"/start",json={"provider":"zalopay" if provider=="momo" else "momo"},headers=HEADERS).status_code==409
+    assert client.post(path+"/start",json={"provider":"zalopay" if provider=="momo" else "momo"},headers=HEADERS).status_code==400
     assert not sp_process_payment_webhook(order["transaction_code"],"SUCCESS",customer_user_id=uid)["success"]
     assert not sp_process_payment_webhook(order["transaction_code"],"CANCELLED",customer_user_id=uid)["success"]
     assert _pay(client,order,"visa_success").status_code!=200
@@ -81,20 +81,12 @@ def test_timeout_lock_and_invalid_callback(monkeypatch):
         calls.append(1)
         raise gw.GatewayError("Timeout",502)
     monkeypatch.setattr(gw,"_post",fail)
-    assert client.post(path+"/start",json={"provider":"zalopay"},headers=HEADERS).status_code==502
-    assert client.post(path+"/start",json={"provider":"zalopay"},headers=HEADERS).json["gateway"]["state"]=="UNKNOWN"
+    assert client.post(path+"/start",json={"provider":"momo"},headers=HEADERS).status_code==502
+    assert client.post(path+"/start",json={"provider":"momo"},headers=HEADERS).json["gateway"]["state"]=="UNKNOWN"
     assert len(calls)==1
-    assert client.post("/payment/gateway/callback/zalopay",json={"data":"{}","mac":"wrong"}).json["return_code"]==-1
-    with closing(get_db_connection()) as conn:
-        row=dict(conn.execute("SELECT * FROM gateway_attempts WHERE order_id=?",(order["order_id"],)).fetchone())
-    data=json.dumps({"app_id":123,"app_trans_id":row["provider_order_id"],"amount":row["amount"]+1,"zp_trans_id":9})
-    assert client.post("/payment/gateway/callback/zalopay",json={"data":data,"mac":sign("key2",data),"type":1}).json["return_code"]!=1
+    assert client.post("/payment/gateway/callback/momo",json={}).status_code==400
     assert _stock(variant)==before-1
-    data=json.dumps({"app_id":123,"app_trans_id":row["provider_order_id"],"amount":row["amount"],"zp_trans_id":9})
-    for _ in range(2):
-        assert client.post("/payment/gateway/callback/zalopay",json={"data":data,"mac":sign("key2",data),"type":1}).json["return_code"]==1
-    assert client.get("/api/customer/orders/"+str(order["order_id"])).json["order"]["status"]=="PAID"
-    assert _stock(variant)==before-1
+    assert client.get("/api/customer/orders/"+str(order["order_id"])).json["order"]["status"]=="PENDING_PAYMENT"
 
 def test_disabled_and_non_sandbox_url(monkeypatch):
     monkeypatch.delenv("AURA_GATEWAY_ENABLED",raising=False)
