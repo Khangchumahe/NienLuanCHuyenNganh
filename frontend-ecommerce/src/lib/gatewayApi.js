@@ -14,11 +14,11 @@ export function gatewayView(data){
   const url=g.pay_url?sandboxUrl(g.provider,g.pay_url):null;
   if(g.pay_url&&!url)throw Error('URL không thuộc sandbox chính thức.');
   const qr=typeof g.qr_image==='string'&&g.qr_image.length<1000000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(g.qr_image)?g.qr_image:null;
-  return {available:data.available,gateway:{provider:g.provider,state:g.state,amount:g.amount,pay_url:url,qr_image:qr}};
+  return {available:data.available,gateway:{provider:g.provider,state:g.state,amount:g.amount,result_code:g.result_code??null,pay_url:url,qr_image:qr}};
 }
 export const readGateway=(id,options={})=>api('/api/payment/gateway/'+id,options).then(gatewayView);
 export const startGateway=(id,provider,csrfToken,options={})=>{
-  if(!providers.includes(provider))return Promise.reject(Error('Chọn nhà cung cấp hợp lệ.'));
-  return api('/api/payment/gateway/'+id+'/start',{...options,method:'POST',body:{provider},csrfToken,signal:options.signal??AbortSignal.timeout(45000)});
+  if(provider!=='momo')return Promise.reject(Error('Chọn nhà cung cấp hợp lệ.'));
+  return api('/api/payment/gateway/'+id+'/start',{...options,method:'POST',body:{provider,...(options.method?{method:options.method}:{})},csrfToken,signal:options.signal??AbortSignal.timeout(45000)});
 };
 export const reconcileGateway=(id,csrfToken,options={})=>api('/api/payment/gateway/'+id+'/reconcile',{...options,method:'POST',body:{},csrfToken,signal:options.signal??AbortSignal.timeout(45000)});
