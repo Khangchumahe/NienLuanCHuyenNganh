@@ -9,7 +9,6 @@ export default function CustomerFavorites(){
   const {products,loading,error,busy,change,refresh}=useFavorites();
   return <div className="shell py-10">
     <h1 className="display text-4xl">Sản phẩm yêu thích</h1>
-    <p className="mt-3 text-sm text-stone-600">Danh sách lưu theo tài khoản khách hàng trong SQLite, không lưu trên trình duyệt. Chỉ hiển thị sản phẩm đang công bố.</p>
     {user?.role!=='CUSTOMER'?<p role="alert" className="mt-5">Chỉ dành cho CUSTOMER.</p>:<>
       <div className="mt-5 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={busy||loading} onClick={refresh}>Cập nhật yêu thích</button><Link to="/catalog" className="btn-outline">Xem danh mục</Link></div>
       {error&&<p role="alert" className="mt-4 text-red-800">{error}</p>}
