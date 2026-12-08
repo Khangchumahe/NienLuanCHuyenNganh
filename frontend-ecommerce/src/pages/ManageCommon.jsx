@@ -25,7 +25,7 @@ export function useMutation(reload){
     lock.current=true;setBusy(true);setNotice('');setError('');
     try{
       const result=await api(path,{method,body,csrfToken});
-      setNotice(result.archived?'Backend đã lưu trữ (ẩn) sản phẩm.':result.message||'Backend đã xác nhận thay đổi.');
+      setNotice(result.archived?'Đã ẩn sản phẩm.':result.message||'Đã lưu thay đổi.');
       onSuccess?.(result);
     }catch(e){setError(e.message);}
     finally{lock.current=false;setBusy(false);reload();}
@@ -39,7 +39,7 @@ export function ManageShell({title,children}){
     {children}</div>;
 }
 export function RemoteStatus({resource}){
-  return resource.loading?<p role="status" className="card p-5">Đang tải dữ liệu từ Flask…</p>:resource.error?<div role="alert" className="card p-5 text-red-800">{resource.error}<button className="btn-outline ml-3" onClick={resource.reload}>Thử lại</button></div>:null;
+  return resource.loading?<p role="status" className="card p-5">Đang tải dữ liệu…</p>:resource.error?<div role="alert" className="card p-5 text-red-800">{resource.error}<button className="btn-outline ml-3" onClick={resource.reload}>Thử lại</button></div>:null;
 }
 export function MutationStatus({mutation}){
   return <>{mutation.notice&&<p role="status" className="my-3 text-sm">{mutation.notice}</p>}{mutation.error&&<p role="alert" className="my-3 text-sm text-red-800">{mutation.error}</p>}</>;
