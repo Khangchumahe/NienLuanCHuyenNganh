@@ -28,14 +28,14 @@ export default function PaymentPanel({data,csrfToken,authBusy,onReload,onBusy,on
     if(kind==='pay'){
       try{enteredPaymentBody(data,samples,selected,fields);}catch(e){setError(e.message);return;}
     }
-    if(kind==='cancel'&&!window.confirm('Hủy đơn đang chờ thanh toán? Backend sẽ hoàn tồn kho nếu hủy thành công.'))return;
+    if(kind==='cancel'&&!window.confirm('Bạn có muốn hủy đơn hàng?'))return;
     lock.current=true;setBusy(true);onBusy(true);setError('');
     try{
       if(kind==='pay')await payEntered(data,samples,selected,fields,csrfToken);
       else await cancelPending(data,csrfToken);
-      onResult(kind==='pay'?'API đã nhận thanh toán. Kiểm tra trạng thái đơn bên dưới.':'API đã xác nhận hủy. Kiểm tra trạng thái đơn bên dưới.');
+      onResult(kind==='pay'?'Đã gửi thanh toán.':'Đã hủy đơn hàng.');
     }catch(e){
-      const message=e.code==='INSUFFICIENT_FUNDS'?'Thẻ mẫu bị từ chối. Đơn chưa tự hủy hoặc hoàn kho. '+e.message:e.message;
+      const message=e.code==='INSUFFICIENT_FUNDS'?'Số dư không đủ. '+e.message:e.message;
       setError(message);onResult(message+(e.uncertain?' Kết quả chưa xác định; cần đọc lại.':''));
     }finally{
       setFields(empty());lock.current=false;setBusy(false);onBusy(false);onReload();
@@ -44,16 +44,16 @@ export default function PaymentPanel({data,csrfToken,authBusy,onReload,onBusy,on
   const disabled=busy||authBusy||!csrfToken;
   return <section className="card mt-6 p-5 sm:p-6">
     <h2 className="display text-2xl">Thanh toán mô phỏng</h2>
-    <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><ShieldCheck className="mt-0.5 size-5 shrink-0"/><p>Sandbox nội bộ AURA. Chỉ nhập thông tin mẫu bên dưới, tuyệt đối không nhập số thẻ, ví, CVV hoặc OTP thật. Không chuyển hướng hoặc gọi cổng thanh toán bên ngoài.</p></div>
+    <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><ShieldCheck className="mt-0.5 size-5 shrink-0"/><p>Chỉ sử dụng dữ liệu mẫu. Không nhập thông tin thanh toán thật.</p></div>
     {!pending?<p role="alert" className="mt-4 text-sm text-red-800">{pendingPaymentIssue(data)}</p>:<>
       <div className="mt-4 rounded-lg bg-stone-100 p-4"><p className="text-xs text-stone-600">Giao dịch: {pending.transactionCode}</p><p className="mt-1 text-sm">Số tiền phải thanh toán</p><p className="text-2xl font-semibold">{formatVnd(pending.amount)}</p></div>
       {loading&&<p role="status" className="mt-3">Đang tải phương thức mẫu…</p>}
       {sampleError&&<div role="alert" className="mt-3 text-red-800">{sampleError}<button type="button" className="ml-3 underline" onClick={()=>setRetry(n=>n+1)}>Thử lại</button></div>}
       {samples.length>0&&<form autoComplete="off" className="mt-5 space-y-4" onSubmit={e=>{e.preventDefault();run('pay');}}>
-        <label className="block text-sm">Phương thức mẫu<select aria-label="Phương thức mẫu" className="field mt-1" value={selected} disabled={disabled} required onChange={e=>{setSelected(e.target.value);setFields(empty());setError('');}}><option value="">Chọn thẻ hoặc ví</option>{['CREDIT','ATM','WALLET'].map(t=><optgroup key={t} label={{CREDIT:'Thẻ quốc tế',ATM:'ATM nội địa / Napas',WALLET:'Ví điện tử Sandbox'}[t]}>{samples.filter(s=>s.type===t).map(s=><option key={s.id} value={s.id}>{s.label}{s.behavior==='INSUFFICIENT_FUNDS'?' · Kịch bản từ chối':''}</option>)}</optgroup>)}</select></label>
+        <label className="block text-sm">Phương thức mẫu<select aria-label="Phương thức mẫu" className="field mt-1" value={selected} disabled={disabled} required onChange={e=>{setSelected(e.target.value);setFields(empty());setError('');}}><option value="">Chọn thẻ hoặc ví</option>{['CREDIT','ATM','WALLET'].map(t=><optgroup key={t} label={{CREDIT:'Thẻ quốc tế',ATM:'ATM nội địa / Napas',WALLET:'Ví điện tử'}[t]}>{samples.filter(s=>s.type===t).map(s=><option key={s.id} value={s.id}>{s.label}{s.behavior==='INSUFFICIENT_FUNDS'?' · Không đủ tiền':''}</option>)}</optgroup>)}</select></label>
         {sample&&<div className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-xl border border-stone-200 p-4">
-            <div className="mb-4 flex items-center gap-2">{sample.type==='WALLET'?<Wallet className="size-5"/>:<CreditCard className="size-5"/>}<h3 className="font-semibold">{sample.label} · Thử nghiệm</h3></div>
+            <div className="mb-4 flex items-center gap-2">{sample.type==='WALLET'?<Wallet className="size-5"/>:<CreditCard className="size-5"/>}<h3 className="font-semibold">{sample.label}</h3></div>
             {sample.type==='WALLET'?<label className="block text-sm">Số điện thoại ví mẫu<input aria-label="Số điện thoại ví mẫu" required className="field mt-1" autoComplete="off" inputMode="tel" maxLength={16} value={fields.phone} disabled={disabled} onChange={e=>update('phone',e.target.value)}/></label>:<>
               <label className="block text-sm">Số thẻ mẫu<input aria-label="Số thẻ mẫu" required className="field mt-1" inputMode="numeric" autoComplete="off" maxLength={24} value={fields.number} disabled={disabled} onChange={e=>update('number',e.target.value)}/></label>
               <div className="mt-3 grid grid-cols-2 gap-3"><label className="block text-sm">Ngày hết hạn<input aria-label="Ngày hết hạn" required className="field mt-1" autoComplete="off" placeholder="MM/YY" maxLength={7} value={fields.expiry} disabled={disabled} onChange={e=>update('expiry',e.target.value)}/></label>
@@ -61,15 +61,15 @@ export default function PaymentPanel({data,csrfToken,authBusy,onReload,onBusy,on
             </>}
             <label className="mt-4 block text-sm">OTP thử nghiệm<input aria-label="OTP thử nghiệm" required type="password" className="field mt-1" inputMode="numeric" autoComplete="off" maxLength={6} value={fields.otp} disabled={disabled} onChange={e=>update('otp',e.target.value.replace(/\D/g,''))}/></label>
           </div>
-          <aside className="rounded-xl bg-stone-100 p-4 text-sm"><h3 className="font-semibold">Thông tin mẫu từ API Flask</h3><p className="mt-2">{sample.description}</p>
+          <aside className="rounded-xl bg-stone-100 p-4 text-sm"><h3 className="font-semibold">Thông tin thanh toán mẫu</h3>
             <dl className="mt-3 space-y-2">{sample.type==='WALLET'?<div><dt className="text-xs text-stone-600">Số điện thoại ví</dt><dd className="font-mono">{sample.phone}</dd></div>:<>
-              <div><dt className="text-xs text-stone-600">Số thẻ</dt><dd className="font-mono break-all">{sample.number}</dd></div>{sample.holder&&<div><dt className="text-xs text-stone-600">Tên chủ thẻ tham khảo (backend không xác thực tên)</dt><dd>{sample.holder}</dd></div>}
+              <div><dt className="text-xs text-stone-600">Số thẻ</dt><dd className="font-mono break-all">{sample.number}</dd></div>{sample.holder&&<div><dt className="text-xs text-stone-600">Tên chủ thẻ</dt><dd>{sample.holder}</dd></div>}
               <div><dt className="text-xs text-stone-600">Ngày hết hạn</dt><dd>{sample.expiry}</dd></div>{sample.type==='CREDIT'&&<div><dt className="text-xs text-stone-600">CVV</dt><dd>{sample.cvv}</dd></div>}
             </>}<div><dt className="text-xs text-stone-600">OTP thử nghiệm</dt><dd className="font-mono font-semibold">{sample.otp}</dd></div></dl>
-            <button type="button" className="btn-outline mt-4" disabled={disabled} onClick={fillSample}>Điền dữ liệu mẫu (không gồm OTP)</button><p className="mt-3 text-xs text-stone-600">Bạn có thể tự nhập các trường thay vì dùng nút điền mẫu. Không lưu dữ liệu thanh toán vào localStorage.</p>
+            <button type="button" className="btn-outline mt-4" disabled={disabled} onClick={fillSample}>Điền dữ liệu mẫu (không gồm OTP)</button>
           </aside>
         </div>}
-        <button type="submit" className="btn-primary" disabled={disabled||!sample||!/^\d{6}$/.test(fields.otp)}>{busy?'Đang xử lý…':'Xác nhận thanh toán mô phỏng'}</button>
+        <button type="submit" className="btn-primary" disabled={disabled||!sample||!/^\d{6}$/.test(fields.otp)}>{busy?'Đang xử lý…':'Xác nhận thanh toán'}</button>
       </form>}
     </>}
     {error&&<p role="alert" className="mt-3 text-red-800">{error}</p>}
