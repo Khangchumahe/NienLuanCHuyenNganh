@@ -33,7 +33,7 @@ def register_gateway_routes(app,require_login,require_customer_payment):
 
     @app.post("/payment/gateway/callback/<provider>")
     def gateway_callback(provider):
-        if provider not in gateway.NAMES:
+        if provider not in gateway.NAMES or (gateway.mock_mode() and provider!="momo"):
             return "",404
         if request.content_length is None or request.content_length>32768:
             return "",400
