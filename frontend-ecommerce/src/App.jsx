@@ -72,9 +72,6 @@ export default function App() {
   return (
     <AuthProvider><StoreProvider>
       <RouterProvider>
-        <div className="bg-amber-50 px-4 py-2 text-center text-xs text-amber-900" role="note">
-          AURA · UI.8 — Bản tích hợp khách hàng, quản trị Admin/Staff và Stylist qua Flask. Chỉ dùng dữ liệu thử nghiệm.
-        </div>
         <FavoriteProvider><Routes /></FavoriteProvider>
       </RouterProvider>
     </StoreProvider></AuthProvider>
