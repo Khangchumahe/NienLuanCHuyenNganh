@@ -21,13 +21,12 @@ export default function ReviewsPanel({productId}){
     if(lock.current||authBusy||!data?.can_review||user?.role!=='CUSTOMER'||!csrfToken)return;
     if(remove&&!window.confirm('Xóa đánh giá của bạn?'))return;
     lock.current=true;setBusy(true);setNotice('');
-    try{if(remove)await deleteReview(productId,csrfToken);else await saveReview(productId,rating,comment,csrfToken);setNotice('Backend đã xác nhận thay đổi.');}
+    try{if(remove)await deleteReview(productId,csrfToken);else await saveReview(productId,rating,comment,csrfToken);setNotice('Đã lưu thay đổi.');}
     catch(e){setNotice(e.message);}
     finally{lock.current=false;setBusy(false);setPage(1);setRevision(n=>n+1);}
   }
   return <section className="card mt-8 p-6" aria-label="Đánh giá sản phẩm">
     <h2 className="display text-2xl">Đánh giá sản phẩm</h2>
-    <p className="mt-2 text-sm">Đánh giá từ tài khoản khách hàng. Backend hiện không yêu cầu đã mua hàng.</p>
     {notice&&<p role="status" className="mt-3">{notice}</p>}
     {!current?<p role="status" className="mt-4">Đang tải đánh giá…</p>:current.error?<p role="alert" className="mt-4 text-red-800">{current.error}</p>:<>
       <p className="mt-4 font-semibold">{data.summary.average_rating}/5 · {data.summary.review_count} đánh giá</p>
