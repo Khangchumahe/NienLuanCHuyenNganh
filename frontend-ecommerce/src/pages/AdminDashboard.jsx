@@ -3,7 +3,7 @@ import {ManageShell,useRemote,RemoteStatus,DataTable} from './ManageCommon';
 export default function AdminDashboard(){
   const r=useRemote('/api/admin/dashboard/summary'),d=r.data;
   const stats=d?.stats,days=d?.charts?.daily_revenue,states=d?.charts?.order_statuses;
-  const metrics=[['products','Sản phẩm'],['active_products','Đang công bố'],['orders','Đơn hàng'],['pending','Chờ thanh toán'],['revenue','Doanh thu theo backend'],['low_stock_variants','SKU tồn ≤ 5']];
+  const metrics=[['products','Sản phẩm'],['active_products','Đang công bố'],['orders','Đơn hàng'],['pending','Chờ thanh toán'],['revenue','Doanh thu'],['low_stock_variants','SKU tồn ≤ 5']];
   const max=Math.max(1,...(days??[]).map(x=>x.revenue));
   return <ManageShell title="Dashboard quản trị"><button className="btn-outline mb-4" onClick={r.reload}>Cập nhật thống kê</button><RemoteStatus resource={r}/>
     {d&&(!stats||!Array.isArray(days)||!Array.isArray(states)?<p role="alert">Dữ liệu dashboard không hợp lệ.</p>:<>
