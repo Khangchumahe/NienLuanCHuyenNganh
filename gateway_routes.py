@@ -24,7 +24,7 @@ def register_gateway_routes(app,require_login,require_customer_payment):
         data=request.get_json(silent=True)
         if not isinstance(data,dict) or not isinstance(data.get("provider"),str):
             return jsonify(success=False,error="Chọn nhà cung cấp sandbox."),400
-        return respond(lambda:{"gateway":gateway.start(order_id,g.user["id"],data["provider"])})
+        return respond(lambda:{"gateway":gateway.start(order_id,g.user["id"],data["provider"],data.get("method","captureWallet"))})
 
     @app.post("/api/payment/gateway/<int:order_id>/reconcile")
     @require_customer_payment
