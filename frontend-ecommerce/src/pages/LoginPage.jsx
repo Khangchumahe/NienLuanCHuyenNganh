@@ -5,9 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import { safeNext } from '../lib/authApi';
 
 const FEATURES = [
-  [Package, 'Sản phẩm và tồn kho', 'Tra cứu catalog từ SQLite.'],
-  [Sparkles, 'AURA Stylist', 'Tư vấn sản phẩm, size và chính sách qua API Flask.'],
-  [UserRound, 'Tài khoản', 'Đăng nhập bằng session Flask.'],
+  [Package, 'Sản phẩm và tồn kho', 'Khám phá bộ sưu tập AURA.'],
+  [Sparkles, 'AURA Stylist', 'Tư vấn sản phẩm, kích cỡ và phong cách.'],
+  [UserRound, 'Tài khoản', 'Quản lý tài khoản và đơn hàng.'],
 ];
 
 export default function LoginPage({ query }) {
@@ -112,7 +112,7 @@ export default function LoginPage({ query }) {
           </div>
 
           <h1 className="display text-4xl">{register ? 'Gia nhập AURA FASHION' : 'Chào mừng đến AURA FASHION'}</h1>
-          <p className="mt-2 text-sm leading-6 text-zinc-700">{register ? 'Tạo tài khoản khách hàng thử nghiệm trong SQLite.' : 'Đăng nhập bằng tài khoản đã đăng ký với Flask.'}</p>
+          <p className="mt-2 text-sm leading-6 text-zinc-700">{register ? 'Tạo tài khoản khách hàng.' : 'Đăng nhập bằng tài khoản của bạn.'}</p>
 
           <p className="mt-5 text-xs text-stone-600">Chỉ hỗ trợ email và mật khẩu. Chưa hỗ trợ OAuth, Passkey, ghi nhớ dài hạn hoặc đặt lại mật khẩu.</p>
           {notice && <p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}
@@ -147,7 +147,6 @@ export default function LoginPage({ query }) {
               {register ? 'Đăng nhập' : 'Yêu cầu tài khoản AURA FASHION'}
             </button>
           </p>
-          <p className="mt-4 text-center text-xs text-stone-600">Sử dụng dữ liệu thử nghiệm. Mật khẩu không được lưu trong localStorage.</p>
         </section>
       </div>
     </div>
