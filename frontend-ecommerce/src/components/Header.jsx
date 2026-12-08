@@ -31,7 +31,7 @@ export default function Header({ onSearch }) {
   return (
     <header className="no-print sticky top-0 z-40 bg-stone-50/85 shadow-[0px_1px_8px_0px_rgba(0,0,0,0.04)] backdrop-blur-xl">
       <div className="bg-stone-200 py-1">
-        <p className="eyebrow text-center">AURA FASHION · Bản tích hợp thử nghiệm</p>
+        <p className="eyebrow text-center">AURA FASHION</p>
       </div>
 
       <div className="shell flex min-h-20 flex-wrap items-center justify-between gap-2 py-3 md:h-20 md:flex-nowrap md:gap-6 md:py-0">
@@ -97,7 +97,7 @@ export default function Header({ onSearch }) {
               <div className="absolute right-0 top-12 z-50 w-72 animate-fade-in overflow-hidden rounded-xl bg-white shadow-float ring-1 ring-black/5">
                 <div className="border-b border-stone-100 p-4">
                   <p className="text-sm font-medium">{user.name}</p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-700"><Crown className="size-3" /> Phiên Flask · {user.role}</p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-700"><Crown className="size-3" /> {user.role}</p>
                 </div>
                 <MenuItem to="/account" icon={Crown}>Tài khoản</MenuItem>
                 <MenuItem to="/profile" icon={UserRound}>Hồ sơ khách hàng</MenuItem>
