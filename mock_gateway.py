@@ -136,8 +136,8 @@ def create():
             if (row["request_id"],row["amount"],row["method"],row["redirect_url"])!=(d["requestId"],d["amount"],d["requestType"],d["redirectUrl"]):
                 abort(409)
         else:
-            c.execute("INSERT INTO transactions(order_id,request_id,amount,method,info,redirect_url,token,expires) VALUES(?,?,?,?,?,?,?,?)",
-                      (d["orderId"],d["requestId"],d["amount"],d["requestType"],d["orderInfo"],d["redirectUrl"],secrets.token_hex(32),int(time.time())+900))
+            c.execute("INSERT INTO transactions(id,order_id,request_id,amount,method,info,redirect_url,token,expires) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (secrets.randbelow(2**52-1)+1,d["orderId"],d["requestId"],d["amount"],d["requestType"],d["orderInfo"],d["redirectUrl"],secrets.token_hex(32),int(time.time())+900))
             row=c.execute("SELECT * FROM transactions WHERE order_id=?",(d["orderId"],)).fetchone()
     return jsonify(partnerCode=MERCHANT,orderId=row["order_id"],requestId=row["request_id"],amount=row["amount"],resultCode=0,payUrl=ORIGIN+"/pay/"+row["token"])
 
