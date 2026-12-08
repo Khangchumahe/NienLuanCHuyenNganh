@@ -54,6 +54,8 @@ def _sync_catalog_in_background(reason):
 def _finalize_checkout_response(result, customer_info, cart_items):
     if result.get('success'):
         result['status'] = 'PENDING_PAYMENT'
+        if os.environ.get('PAYMENT_MODE') == 'mock':
+            return result
         result['checksum'] = generate_checksum(result['transaction_code'], result['total_amount'])
         result['zalopay'] = create_zalopay_order_payload(
             result['order_code'], result['transaction_code'], result['total_amount'],
@@ -450,6 +452,8 @@ def api_checkout():
 
 @app.route('/api/payment/test-cards', methods=['GET'])
 def api_test_cards():
+    if os.environ.get('PAYMENT_MODE') == 'mock':
+        return jsonify(success=False,error='Sử dụng cổng thanh toán thử nghiệm độc lập.'),410
     """API lấy danh sách thẻ tín dụng mẫu có sẵn chính thức để hiển thị trên giao diện"""
     return jsonify({
         'success': True,
@@ -461,6 +465,8 @@ def api_test_cards():
 @app.route('/api/payment/process-card', methods=['POST'])
 @require_customer_payment
 def api_process_card_payment():
+    if os.environ.get('PAYMENT_MODE') == 'mock':
+        return jsonify(success=False,error='Sử dụng cổng thanh toán thử nghiệm độc lập.'),410
     """API xác thực và xử lý thanh toán qua thẻ tín dụng/ATM hoặc ví ZaloPay kèm OTP 3D-Secure"""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -494,6 +500,8 @@ def api_process_card_payment():
 @require_payment_simulation_enabled
 @require_customer_payment
 def api_payment_callback():
+    if os.environ.get('PAYMENT_MODE') == 'mock':
+        return jsonify(success=False,error='Sử dụng cổng thanh toán thử nghiệm độc lập.'),410
     """API Webhook mô phỏng phản hồi từ cổng thanh toán ảo"""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -524,6 +532,8 @@ def api_payment_callback():
 
 @app.post('/api/payment/zalopay/webhook')
 def api_zalopay_webhook():
+    if os.environ.get('PAYMENT_MODE') == 'mock':
+        return jsonify(success=False,error='Cổng thanh toán này không còn hoạt động.'),410
     """Accept a simulated server-to-server callback authenticated with Key2."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not isinstance(data.get('data'), str) or not isinstance(data.get('mac'), str):
