@@ -70,7 +70,7 @@ export default function CheckoutPage(){
         <label className="block text-sm">Họ tên<input className="field mt-1" value={name} required minLength={2} maxLength={120} disabled={busy} onChange={e=>{setName(e.target.value);setConfirmed(false);}}/></label>
         <label className="block text-sm">Điện thoại<input className="field mt-1" type="tel" value={phone} required maxLength={30} disabled={busy} onChange={e=>{setPhone(e.target.value);setConfirmed(false);}}/></label>
         <label className="block text-sm">Địa chỉ<textarea className="field mt-1" value={address} required minLength={5} maxLength={300} disabled={busy} onChange={e=>{setAddress(e.target.value);setConfirmed(false);}}/></label>
-        <p className="text-sm">Phương thức: MoMo Sandbox (ví hoặc thẻ ngân hàng).</p>
+        <p className="text-sm">Phương thức: ví hoặc thẻ ngân hàng thử nghiệm.</p>
         <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={confirmed} disabled={busy||blocked} onChange={e=>setConfirmed(e.target.checked)} className="mt-1"/><span>Tôi xác nhận thông tin đặt hàng. Thanh toán trong môi trường thử nghiệm, không thu tiền thật.</span></label>
       </section>
       <aside className="card h-fit p-6">
