@@ -1,4 +1,6 @@
 # 🛍️ AURA FASHION - WEBSITE BÁN QUẦN ÁO TÍCH HỢP RAG AI & THANH TOÁN ẢO
+
+> **Chạy frontend React với cổng thanh toán mô phỏng độc lập:** xem [Hướng dẫn Mock Payment Gateway](docs/MOCK_PAYMENT_GUIDE.md). Chế độ mock không cần MoMo Business; các phần mô phỏng cũ bên dưới chỉ là tài liệu kế thừa.
 > **Đề tài:** Niên luận Chuyên ngành Kỹ thuật Phần mềm  
 > **Ngôn ngữ & Công nghệ:** Python (Flask), SQLite, Python transaction helpers và SQLite triggers, RAG truy xuất từ vựng có trọng số TF-IDF-style kết hợp cosine similarity, HTML5 / CSS / JavaScript.
 
