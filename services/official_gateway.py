@@ -183,6 +183,13 @@ def start(order_id, uid, provider, method="captureWallet"):
     cfg=configuration(provider)
     if not cfg:
         raise GatewayError("Sandbox chưa được cấu hình.",503)
+    if mock_mode():
+        try:
+            with build_opener(_NoRedirect()).open("http://127.0.0.1:5001/health",timeout=3) as response:
+                if response.status!=200:
+                    raise OSError("mock unavailable")
+        except OSError:
+            raise GatewayError("Hãy khởi động máy chủ thanh toán ở cổng 5001.",503) from None
     # Check QR dependency before making a persistent reservation.
     import qrcode
     with closing(get_db_connection()) as conn:
@@ -280,7 +287,9 @@ def _insufficient(row, amount, code=1001):
             current=_attempt(conn,row["order_id"])
             if not current or current["provider_order_id"]!=row["provider_order_id"]:
                 raise GatewayError("Không tìm thấy giao dịch.",404)
-            if current.get("result_code")==1001:
+            if current.get("result_code") in (1001,1005,1006,1010,1011):
+                if current["result_code"]!=code:
+                    raise GatewayError("Kết quả thanh toán mâu thuẫn.",409)
                 return
             if current["state"]=="VERIFIED":
                 raise GatewayError("Kết quả thanh toán mâu thuẫn.",409)
