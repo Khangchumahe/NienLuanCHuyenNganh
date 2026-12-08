@@ -52,7 +52,16 @@ def _origin(value, local=False):
         pass
     return None
 
+def mock_mode():
+    return os.environ.get("PAYMENT_MODE", "momo_sandbox") == "mock"
+
 def configuration(provider):
+    if mock_mode():
+        secret=os.environ.get("AURA_MOCK_SECRET", "").strip()
+        if provider!="momo" or os.environ.get("APP_ENV")!="development" or len(secret)<32:
+            return None
+        return {"merchant":"AURA_LOCAL_MOCK","key1":"aura-mock-access","key2":secret,
+                "callback":"http://127.0.0.1:5000","frontend":"http://127.0.0.1:5173"}
     if provider not in NAMES or os.environ.get("APP_ENV") != "development" or os.environ.get("AURA_GATEWAY_ENABLED") != "1":
         return None
     merchant, key1, key2 = (os.environ.get(n, "").strip() for n in NAMES[provider])
@@ -75,7 +84,10 @@ def _url(provider, value):
         raise GatewayError("Cổng sandbox không trả URL thanh toán hợp lệ.", 502)
     try:
         u = urlsplit(value)
-        if u.scheme=="https" and u.hostname in HOSTS[provider] and not u.username and not u.password and u.port in (None,443):
+        if (mock_mode() and provider=="momo" and u.scheme=="http" and u.netloc=="127.0.0.1:5001"
+                and re.fullmatch(r"/pay/[a-f0-9]{64}",u.path) and not u.query and not u.fragment):
+            return value
+        if not mock_mode() and u.scheme=="https" and u.hostname in HOSTS[provider] and not u.username and not u.password and u.port in (None,443):
             return value
     except ValueError:
         pass
@@ -91,7 +103,8 @@ def _post(provider, action, payload):
     # MoMo uses JSON. Neither transport follows redirects.
     data = urlencode(payload).encode() if provider=="zalopay" else json.dumps(payload,ensure_ascii=False).encode()
     content_type = "application/x-www-form-urlencoded" if provider=="zalopay" else "application/json"
-    req = Request(ENDPOINTS[provider]+action, data=data,
+    endpoint="http://127.0.0.1:5001/api/" if mock_mode() and provider=="momo" else ENDPOINTS[provider]
+    req = Request(endpoint+action, data=data,
                   headers={"Content-Type":content_type,"Accept":"application/json"}, method="POST")
     try:
         with build_opener(_NoRedirect()).open(req, timeout=35) as response:
@@ -133,7 +146,7 @@ def public_attempt(row):
     # Do not return raw provider responses, keys, or callback data.
     cfg=configuration(row["provider"])
     opened=row["state"]=="OPEN" and cfg and cfg["merchant"]==row["merchant_id"]
-    return {"provider":row["provider"],"state":row["state"],"amount":row["amount"],"result_code":row.get("result_code"),
+    return {"provider":row["provider"],"state":row["state"],"amount":row["amount"],"result_code":row.get("result_code"),"mode":"mock" if row["merchant_id"]=="AURA_LOCAL_MOCK" else "momo_sandbox",
             "pay_url":_url(row["provider"],row["pay_url"]) if opened and row["pay_url"] else None,
             "qr_image":_qr(row["qr_payload"]) if opened else None}
 
@@ -142,7 +155,7 @@ def read_state(order_id, uid):
         conn.execute("BEGIN")
         _owned(conn,order_id,uid)
         row=_attempt(conn,order_id)
-        return {"available":[p for p in ("momo",) if configuration(p)],"gateway":public_attempt(row)}
+        return {"available":[p for p in ("momo",) if configuration(p)],"mode":"mock" if mock_mode() else "momo_sandbox","gateway":public_attempt(row)}
 
 def _create_payload(row, cfg, method="captureWallet"):
     provider=row["provider"]
@@ -178,7 +191,7 @@ def start(order_id, uid, provider, method="captureWallet"):
             order=_owned(conn,order_id,uid)
             previous=_attempt(conn,order_id)
             if previous:
-                if previous["provider"]!=provider:
+                if previous["provider"]!=provider or previous["merchant_id"]!=cfg["merchant"]:
                     raise GatewayError("Đơn đã có giao dịch sandbox khác. Hãy đối soát giao dịch đó.")
                 return public_attempt(previous)
             amount=order["amount"]
@@ -238,7 +251,7 @@ def _settle(row, amount, transaction_id):
                 current=_attempt(conn,row["order_id"])
                 if not current or current["provider_order_id"]!=row["provider_order_id"]:
                     raise GatewayError("Không tìm thấy giao dịch sandbox.",404)
-                if current.get("result_code")==1001:
+                if current.get("result_code") in (1001,1005,1006,1010,1011):
                     raise GatewayError("Giao dịch đã thất bại; cần đối soát thủ công nếu có kết quả mâu thuẫn.")
                 if current["state"]=="VERIFIED":
                     if current["provider_transaction_id"]!=str(transaction_id):
@@ -255,8 +268,10 @@ def _settle(row, amount, transaction_id):
     except sqlite3.IntegrityError:
         raise GatewayError("Kết quả sandbox xung đột với dữ liệu giao dịch.") from None
 
-def _insufficient(row, amount):
+def _insufficient(row, amount, code=1001):
     """Only an authenticated final provider result can release the reservation."""
+    if code!=1001 and (row["merchant_id"]!="AURA_LOCAL_MOCK" or code not in (1005,1006,1010,1011)):
+        raise GatewayError("Mã thất bại không hợp lệ.",409)
     if type(amount) is not int or amount != row["amount"]:
         raise GatewayError("Số tiền giao dịch không khớp.",409)
     with closing(get_db_connection()) as conn:
@@ -269,7 +284,7 @@ def _insufficient(row, amount):
                 return
             if current["state"]=="VERIFIED":
                 raise GatewayError("Kết quả thanh toán mâu thuẫn.",409)
-            conn.execute("UPDATE gateway_attempts SET state='UNKNOWN',result_code=1001,pay_url=NULL,qr_payload=NULL WHERE order_id=?",(row["order_id"],))
+            conn.execute("UPDATE gateway_attempts SET state='UNKNOWN',result_code=?,pay_url=NULL,qr_payload=NULL WHERE order_id=?",(code,row["order_id"]))
             p=conn.execute("UPDATE payments SET status='FAILED' WHERE transaction_code=? AND status='PENDING' AND amount=?",(row["transaction_code"],amount))
             o=conn.execute("UPDATE orders SET status='CANCELLED' WHERE id=? AND status='PENDING_PAYMENT' AND total_amount=?",(row["order_id"],amount))
             if p.rowcount!=1 or o.rowcount!=1:
@@ -286,8 +301,8 @@ def reconcile(order_id,uid):
         raise GatewayError("Đơn chưa có giao dịch sandbox.",404)
     if row["state"]=="VERIFIED":
         return {"verified":True}
-    if row.get("result_code")==1001:
-        return {"verified":False,"result_code":1001}
+    if row.get("result_code") in (1001,1005,1006,1010,1011):
+        return {"verified":False,"result_code":row["result_code"]}
     provider=row["provider"]
     cfg=configuration(provider)
     if not cfg or cfg["merchant"]!=row["merchant_id"]:
@@ -301,9 +316,9 @@ def reconcile(order_id,uid):
         if type(result.get("resultCode")) is int and result["resultCode"]==0:
             _settle(row,result.get("amount"),result.get("transId"))
             return {"verified":True}
-        if type(result.get("resultCode")) is int and result["resultCode"]==1001:
-            _insufficient(row,result.get("amount"))
-            return {"verified":False,"result_code":1001}
+        if type(result.get("resultCode")) is int and (result["resultCode"]==1001 or (mock_mode() and result["resultCode"] in (1005,1006,1010,1011))):
+            _insufficient(row,result.get("amount"),result["resultCode"])
+            return {"verified":False,"result_code":result["resultCode"]}
     else:
         p={"app_id":int(cfg["merchant"]),"app_trans_id":row["provider_order_id"]}
         p["mac"]=_mac(cfg["key1"],f"{p['app_id']}|{p['app_trans_id']}|{cfg['key1']}")
@@ -353,8 +368,8 @@ def callback(provider, data):
             raise GatewayError("Callback không khớp giao dịch.",409)
         if type(data.get("resultCode")) is int and data["resultCode"]==0:
             _settle(row,data.get("amount"),data.get("transId"))
-        elif type(data.get("resultCode")) is int and data["resultCode"]==1001:
-            _insufficient(row,data.get("amount"))
+        elif type(data.get("resultCode")) is int and (data["resultCode"]==1001 or (mock_mode() and data["resultCode"] in (1005,1006,1010,1011))):
+            _insufficient(row,data.get("amount"),data["resultCode"])
     else:
         # Signed order callback is issued on successful deduction.
         _settle(row,data.get("amount"),data.get("zp_trans_id"))
