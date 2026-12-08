@@ -133,7 +133,7 @@ def public_attempt(row):
     # Do not return raw provider responses, keys, or callback data.
     cfg=configuration(row["provider"])
     opened=row["state"]=="OPEN" and cfg and cfg["merchant"]==row["merchant_id"]
-    return {"provider":row["provider"],"state":row["state"],"amount":row["amount"],
+    return {"provider":row["provider"],"state":row["state"],"amount":row["amount"],"result_code":row.get("result_code"),
             "pay_url":_url(row["provider"],row["pay_url"]) if opened and row["pay_url"] else None,
             "qr_image":_qr(row["qr_payload"]) if opened else None}
 
@@ -142,9 +142,9 @@ def read_state(order_id, uid):
         conn.execute("BEGIN")
         _owned(conn,order_id,uid)
         row=_attempt(conn,order_id)
-        return {"available":[p for p in NAMES if configuration(p)],"gateway":public_attempt(row)}
+        return {"available":[p for p in ("momo",) if configuration(p)],"gateway":public_attempt(row)}
 
-def _create_payload(row, cfg):
+def _create_payload(row, cfg, method="captureWallet"):
     provider=row["provider"]
     ident=row["provider_order_id"]
     redirect=cfg["callback"]+"/payment/gateway/return/"+str(row["order_id"])
@@ -152,7 +152,7 @@ def _create_payload(row, cfg):
     if provider=="momo":
         p={"partnerCode":cfg["merchant"],"requestId":row["request_id"],"amount":row["amount"],
            "orderId":ident,"orderInfo":"AURA sandbox "+ident,"redirectUrl":redirect,"ipnUrl":callback,
-           "requestType":"captureWallet","extraData":"","autoCapture":True,"lang":"vi"}
+           "requestType":method,"extraData":"","autoCapture":True,"lang":"vi"}
         p["signature"]=_signed({**p,"accessKey":cfg["key1"]},
             ("accessKey","amount","extraData","ipnUrl","orderId","orderInfo","partnerCode","redirectUrl","requestId","requestType"),cfg["key2"])
         return p
@@ -164,8 +164,8 @@ def _create_payload(row, cfg):
     p["mac"]=_mac(cfg["key1"],"|".join(str(p[k]) for k in ("app_id","app_trans_id","app_user","amount","app_time","embed_data","item")))
     return p
 
-def start(order_id, uid, provider):
-    if provider not in NAMES:
+def start(order_id, uid, provider, method="captureWallet"):
+    if provider != "momo" or method not in ("captureWallet", "payWithATM", "payWithCC"):
         raise GatewayError("Nhà cung cấp không hợp lệ.",400)
     cfg=configuration(provider)
     if not cfg:
@@ -196,7 +196,7 @@ def start(order_id, uid, provider):
     # No network while holding SQLite locks. Never issue a second create for
     # an existing attempt, including after timeout or process restart.
     try:
-        response=_post(provider,"create",_create_payload(row,cfg))
+        response=_post(provider,"create",_create_payload(row,cfg,method))
         if provider=="momo":
             if (type(response.get("resultCode")) is not int or response["resultCode"]!=0
                 or response.get("partnerCode")!=cfg["merchant"] or response.get("orderId")!=ident
@@ -238,11 +238,13 @@ def _settle(row, amount, transaction_id):
                 current=_attempt(conn,row["order_id"])
                 if not current or current["provider_order_id"]!=row["provider_order_id"]:
                     raise GatewayError("Không tìm thấy giao dịch sandbox.",404)
+                if current.get("result_code")==1001:
+                    raise GatewayError("Giao dịch đã thất bại; cần đối soát thủ công nếu có kết quả mâu thuẫn.")
                 if current["state"]=="VERIFIED":
                     if current["provider_transaction_id"]!=str(transaction_id):
                         raise GatewayError("Mã giao dịch xác nhận bị xung đột.")
                     return
-                conn.execute("UPDATE gateway_attempts SET state='VERIFIED',provider_transaction_id=? WHERE order_id=?",
+                conn.execute("UPDATE gateway_attempts SET state='VERIFIED',result_code=0,provider_transaction_id=? WHERE order_id=?",
                              (str(transaction_id),row["order_id"]))
                 p=conn.execute("UPDATE payments SET status='SUCCESS' WHERE transaction_code=? AND status='PENDING' AND amount=?",
                                (row["transaction_code"],amount))
@@ -253,6 +255,29 @@ def _settle(row, amount, transaction_id):
     except sqlite3.IntegrityError:
         raise GatewayError("Kết quả sandbox xung đột với dữ liệu giao dịch.") from None
 
+def _insufficient(row, amount):
+    """Only an authenticated final provider result can release the reservation."""
+    if type(amount) is not int or amount != row["amount"]:
+        raise GatewayError("Số tiền giao dịch không khớp.",409)
+    with closing(get_db_connection()) as conn:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current=_attempt(conn,row["order_id"])
+            if not current or current["provider_order_id"]!=row["provider_order_id"]:
+                raise GatewayError("Không tìm thấy giao dịch.",404)
+            if current.get("result_code")==1001:
+                return
+            if current["state"]=="VERIFIED":
+                raise GatewayError("Kết quả thanh toán mâu thuẫn.",409)
+            conn.execute("UPDATE gateway_attempts SET state='UNKNOWN',result_code=1001,pay_url=NULL,qr_payload=NULL WHERE order_id=?",(row["order_id"],))
+            p=conn.execute("UPDATE payments SET status='FAILED' WHERE transaction_code=? AND status='PENDING' AND amount=?",(row["transaction_code"],amount))
+            o=conn.execute("UPDATE orders SET status='CANCELLED' WHERE id=? AND status='PENDING_PAYMENT' AND total_amount=?",(row["order_id"],amount))
+            if p.rowcount!=1 or o.rowcount!=1:
+                raise GatewayError("Trạng thái đơn không phù hợp.",409)
+            conn.execute("""UPDATE product_variants SET stock_quantity=stock_quantity+
+                (SELECT SUM(quantity) FROM order_items WHERE order_id=? AND variant_id=product_variants.id)
+                WHERE id IN (SELECT variant_id FROM order_items WHERE order_id=?)""",(row["order_id"],row["order_id"]))
+
 def reconcile(order_id,uid):
     with closing(get_db_connection()) as conn:
         _owned(conn,order_id,uid)
@@ -261,6 +286,8 @@ def reconcile(order_id,uid):
         raise GatewayError("Đơn chưa có giao dịch sandbox.",404)
     if row["state"]=="VERIFIED":
         return {"verified":True}
+    if row.get("result_code")==1001:
+        return {"verified":False,"result_code":1001}
     provider=row["provider"]
     cfg=configuration(provider)
     if not cfg or cfg["merchant"]!=row["merchant_id"]:
@@ -274,6 +301,9 @@ def reconcile(order_id,uid):
         if type(result.get("resultCode")) is int and result["resultCode"]==0:
             _settle(row,result.get("amount"),result.get("transId"))
             return {"verified":True}
+        if type(result.get("resultCode")) is int and result["resultCode"]==1001:
+            _insufficient(row,result.get("amount"))
+            return {"verified":False,"result_code":1001}
     else:
         p={"app_id":int(cfg["merchant"]),"app_trans_id":row["provider_order_id"]}
         p["mac"]=_mac(cfg["key1"],f"{p['app_id']}|{p['app_trans_id']}|{cfg['key1']}")
@@ -323,6 +353,8 @@ def callback(provider, data):
             raise GatewayError("Callback không khớp giao dịch.",409)
         if type(data.get("resultCode")) is int and data["resultCode"]==0:
             _settle(row,data.get("amount"),data.get("transId"))
+        elif type(data.get("resultCode")) is int and data["resultCode"]==1001:
+            _insufficient(row,data.get("amount"))
     else:
         # Signed order callback is issued on successful deduction.
         _settle(row,data.get("amount"),data.get("zp_trans_id"))
