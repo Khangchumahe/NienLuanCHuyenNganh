@@ -361,23 +361,7 @@ def api_login():
 @app.route('/api/auth/me', methods=['GET'])
 @require_login
 def api_me():
-    delivery = None
-    if g.user['role'] == 'CUSTOMER':
-        conn = get_db_connection()
-        try:
-            row = conn.execute('''
-                SELECT o.customer_name AS name, o.customer_phone AS phone,
-                       o.customer_address AS address
-                FROM customer_order_links l JOIN orders o ON o.id = l.order_id
-                WHERE l.user_id = ? ORDER BY l.order_id DESC LIMIT 1
-            ''', (g.user['id'],)).fetchone()
-            if row:
-                delivery = dict(row)
-        finally:
-            conn.close()
-    response = jsonify(success=True, user=g.user, delivery=delivery, csrf_token=session.get('csrf_token'))
-    response.cache_control.no_store = True
-    return response
+    return jsonify(success=True, user=g.user, csrf_token=session.get('csrf_token'))
 
 
 @app.route('/api/auth/logout', methods=['POST'])
