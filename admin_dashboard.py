@@ -5,7 +5,7 @@ from flask import (
     jsonify,
     redirect,
     url_for,
-    abort
+    abort, request
 )
 
 from database.db import get_db_connection
@@ -53,6 +53,43 @@ def register_admin_dashboard_routes(app, require_admin, current_user):
             is_admin=user['role'] == 'ADMIN',
             initial_page=page
         )
+
+    @app.get('/api/admin/dashboard/sales')
+    @require_admin
+    def dashboard_sales():
+        today = datetime.now(timezone(timedelta(hours=7))).date()
+        period = request.args.get('period', 'day')
+        end = today
+        if period == 'custom':
+            from datetime import date
+
+            try:
+                start = date.fromisoformat(request.args.get('start', ''))
+                end = date.fromisoformat(request.args.get('end', ''))
+            except ValueError:
+                return jsonify(success=False, error='Chọn đủ ngày bắt đầu và kết thúc.'), 400
+            if start > end:
+                return jsonify(success=False, error='Ngày kết thúc phải từ ngày bắt đầu trở đi.'), 400
+        elif period == 'week':
+            start = today - timedelta(days=today.weekday())
+        elif period == 'month':
+            start = today.replace(day=1)
+        elif period == 'day':
+            start = today
+        else:
+            return jsonify(success=False, error='Khoảng thời gian không hợp lệ.'), 400
+
+        conn = get_db_connection()
+        try:
+            units = conn.execute("""
+                SELECT COALESCE(SUM(i.quantity), 0)
+                FROM orders o JOIN order_items i ON i.order_id = o.id
+                WHERE o.status IN ('PAID', 'SHIPPING', 'DELIVERED')
+                  AND date(o.created_at, '+7 hours') BETWEEN ? AND ?
+            """, (start.isoformat(), end.isoformat())).fetchone()[0]
+            return jsonify(success=True, units=units, start=start.isoformat(), end=end.isoformat())
+        finally:
+            conn.close()
 
     # API thống kê chỉ dành cho Admin.
     @app.get('/api/admin/dashboard/summary')
