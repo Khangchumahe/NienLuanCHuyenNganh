@@ -7,13 +7,22 @@ import {fetchCatalog,formatVnd} from '../lib/catalogApi';
 import {quoteCart} from '../lib/cart';
 import {checkoutBody,verifyQuote,createCheckout,beginAttempt,finishAttempt,hasAttempt,acknowledgeAttempt,attemptInFlight} from '../lib/checkoutApi';
 
+import {useRemote,RemoteStatus} from './ManageCommon';
+
 export default function CheckoutPage(){
+  const {user}=useAuth();
+  const session=useRemote(user?.role==='CUSTOMER'?'/api/auth/me':null);
+  if(user?.role==='CUSTOMER' && !session.data)return <div className="shell py-10"><RemoteStatus resource={session}/></div>;
+  return <CheckoutForm key={user?.id} delivery={session.data?.delivery}/>;
+}
+
+function CheckoutForm({delivery}){
   const {user,csrfToken,busy:authBusy}=useAuth();
   const {cart,consumeCheckout}=useStore();
   const resource=useCatalog(cart.length&&user?.role==='CUSTOMER'?'/api/products':null);
-  const [name,setName]=useState(user?.name??'');
-  const [phone,setPhone]=useState(user?.phone??'');
-  const [address,setAddress]=useState('');
+  const [name,setName]=useState(delivery?.name??user?.name??'');
+  const [phone,setPhone]=useState(delivery?.phone??user?.phone??'');
+  const [address,setAddress]=useState(delivery?.address??'');
   const [confirmed,setConfirmed]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');

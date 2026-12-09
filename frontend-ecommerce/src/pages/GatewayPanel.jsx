@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {readGateway,startGateway,reconcileGateway} from '../lib/gatewayApi';
+import {readGateway,startGateway,reconcileGateway,sandboxUrl} from '../lib/gatewayApi';
 import {formatVnd} from '../lib/catalogApi';
 const names={momo:'MoMo',zalopay:'ZaloPay'};
 export default function GatewayPanel({order,csrfToken,authBusy,onBusy,onReload,onResult}){
@@ -19,7 +19,13 @@ export default function GatewayPanel({order,csrfToken,authBusy,onBusy,onReload,o
     if(provider&&!window.confirm('Tạo giao dịch trên sandbox '+names[provider]+'? Đơn sẽ được khóa để tránh thanh toán trùng; không thể hủy bằng bộ mô phỏng.'))return;
     lock.current=true;setBusy(true);onBusy(true);setNotice('');
     try{
-      if(provider)await startGateway(id,provider,csrfToken);
+      if(provider){
+        const {gateway:attempt}=await startGateway(id,provider,csrfToken);
+        if(provider==='momo' && attempt?.provider==='momo' && attempt.state==='OPEN'){
+          const url=sandboxUrl('momo',attempt.pay_url);
+          if(url)window.location.assign(url);
+        }
+      }
       else {const r=await reconcileGateway(id,csrfToken);onResult(r.verified?'Thanh toán thành công.':'Chưa có xác nhận thành công từ nhà cung cấp.');}
     }catch(e){setNotice(e.message);onResult(e.message);}
     finally{lock.current=false;setBusy(false);onBusy(false);setRevision(n=>n+1);onReload();}

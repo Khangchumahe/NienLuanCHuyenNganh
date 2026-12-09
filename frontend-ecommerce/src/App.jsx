@@ -6,6 +6,7 @@ import CustomerFavorites from './pages/CustomerFavorites';
 import {FavoriteProvider} from './context/FavoriteContext';
 import CartPage from './pages/LiveCart';
 import CheckoutPage from './pages/CheckoutPage';
+import MomoCheckout from './pages/MomoCheckout';
 import CheckoutOrder from './pages/CheckoutOrder';
 import CustomerOrders from './pages/CustomerOrders';
 import Layout from './components/Layout';
@@ -38,6 +39,7 @@ const ROUTES = [
   { path: '/account', component: SessionAccount, auth: true },
   { path: '/profile', component: () => <SessionAccount profile />, auth: true },
   { path: '/order', component: CustomerOrders, auth: true },
+  { path: '/order/:id/momo', component: MomoCheckout, auth:true, roles:['CUSTOMER'] },
   { path: '/order/:id', component: CheckoutOrder, auth: true },
   { path: '/admin/dashboard', component: AdminDashboard, auth:true, roles:['ADMIN'] },
   { path: '/admin/system', component: AdminSystem, auth:true, roles:['ADMIN'] },

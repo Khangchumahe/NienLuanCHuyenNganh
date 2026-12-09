@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {CreditCard,Wallet,ShieldCheck} from 'lucide-react';
 import {pendingPayment,pendingPaymentIssue,readSamples,payEntered,enteredPaymentBody,cancelPending} from '../lib/paymentApi';
+import {navigate} from '../lib/router';
 import {formatVnd} from '../lib/catalogApi';
 
 const empty=()=>({number:'',expiry:'',cvv:'',phone:'',otp:''});
@@ -19,6 +20,16 @@ export default function PaymentPanel({data,csrfToken,authBusy,onReload,onBusy,on
     return()=>{active=false;clearTimeout(timer);controller.abort();};
   },[pending?.transactionCode,retry]);
   function update(k,value){setFields(old=>({...old,[k]:value}));setError('');}
+  function chooseMethod(id){
+    if(id==='momo_wallet'){
+      navigate('/order/'+data.order.id+'/momo');
+      return;
+    }
+    const method=samples.find(item=>item.id===id);
+    setSelected(id);
+    setFields({...empty(),phone:method?.type==='WALLET'?method.phone:''});
+    setError('');
+  }
   function fillSample(){
     if(!sample||busy)return;
     setFields({...empty(),...(sample.type==='WALLET'?{phone:sample.phone}:{number:sample.number,expiry:sample.expiry,cvv:sample.cvv})});setError('');
@@ -33,7 +44,7 @@ export default function PaymentPanel({data,csrfToken,authBusy,onReload,onBusy,on
     try{
       if(kind==='pay')await payEntered(data,samples,selected,fields,csrfToken);
       else await cancelPending(data,csrfToken);
-      onResult(kind==='pay'?'Đã gửi thanh toán.':'Đã hủy đơn hàng.');
+      onResult(kind==='pay'?'Thanh toán mô phỏng thành công qua '+sample.label+'.':'Đã hủy đơn hàng.');
     }catch(e){
       const message=e.code==='INSUFFICIENT_FUNDS'?'Số dư không đủ. '+e.message:e.message;
       setError(message);onResult(message+(e.uncertain?' Kết quả chưa xác định; cần đọc lại.':''));
@@ -50,7 +61,16 @@ export default function PaymentPanel({data,csrfToken,authBusy,onReload,onBusy,on
       {loading&&<p role="status" className="mt-3">Đang tải phương thức mẫu…</p>}
       {sampleError&&<div role="alert" className="mt-3 text-red-800">{sampleError}<button type="button" className="ml-3 underline" onClick={()=>setRetry(n=>n+1)}>Thử lại</button></div>}
       {samples.length>0&&<form autoComplete="off" className="mt-5 space-y-4" onSubmit={e=>{e.preventDefault();run('pay');}}>
-        <label className="block text-sm">Phương thức mẫu<select aria-label="Phương thức mẫu" className="field mt-1" value={selected} disabled={disabled} required onChange={e=>{setSelected(e.target.value);setFields(empty());setError('');}}><option value="">Chọn thẻ hoặc ví</option>{['CREDIT','ATM','WALLET'].map(t=><optgroup key={t} label={{CREDIT:'Thẻ quốc tế',ATM:'ATM nội địa / Napas',WALLET:'Ví điện tử'}[t]}>{samples.filter(s=>s.type===t).map(s=><option key={s.id} value={s.id}>{s.label}{s.behavior==='INSUFFICIENT_FUNDS'?' · Không đủ tiền':''}</option>)}</optgroup>)}</select></label>
+        <fieldset>
+          <legend className="font-semibold">Thanh toán nhanh bằng ví mô phỏng</legend>
+          <div className="mt-2 flex flex-wrap gap-3">{samples.filter(item=>item.type==='WALLET').map(wallet=>
+            <button key={wallet.id} type="button" aria-pressed={selected===wallet.id} disabled={disabled}
+              className={selected===wallet.id?'btn-primary':'btn-outline'} onClick={()=>chooseMethod(wallet.id)}>
+              {wallet.label}
+            </button>
+          )}</div>
+        </fieldset>
+        <label className="block text-sm">Phương thức mẫu<select aria-label="Phương thức mẫu" className="field mt-1" value={selected} disabled={disabled} required onChange={e=>chooseMethod(e.target.value)}><option value="">Chọn thẻ hoặc ví</option>{['CREDIT','ATM','WALLET'].map(t=><optgroup key={t} label={{CREDIT:'Thẻ quốc tế',ATM:'ATM nội địa / Napas',WALLET:'Ví điện tử'}[t]}>{samples.filter(s=>s.type===t).map(s=><option key={s.id} value={s.id}>{s.label}{s.behavior==='INSUFFICIENT_FUNDS'?' · Không đủ tiền':''}</option>)}</optgroup>)}</select></label>
         {sample&&<div className="grid gap-5 lg:grid-cols-2">
           <div className="rounded-xl border border-stone-200 p-4">
             <div className="mb-4 flex items-center gap-2">{sample.type==='WALLET'?<Wallet className="size-5"/>:<CreditCard className="size-5"/>}<h3 className="font-semibold">{sample.label}</h3></div>
@@ -66,7 +86,7 @@ export default function PaymentPanel({data,csrfToken,authBusy,onReload,onBusy,on
               <div><dt className="text-xs text-stone-600">Số thẻ</dt><dd className="font-mono break-all">{sample.number}</dd></div>{sample.holder&&<div><dt className="text-xs text-stone-600">Tên chủ thẻ</dt><dd>{sample.holder}</dd></div>}
               <div><dt className="text-xs text-stone-600">Ngày hết hạn</dt><dd>{sample.expiry}</dd></div>{sample.type==='CREDIT'&&<div><dt className="text-xs text-stone-600">CVV</dt><dd>{sample.cvv}</dd></div>}
             </>}<div><dt className="text-xs text-stone-600">OTP thử nghiệm</dt><dd className="font-mono font-semibold">{sample.otp}</dd></div></dl>
-            <button type="button" className="btn-outline mt-4" disabled={disabled} onClick={fillSample}>Điền dữ liệu mẫu (không gồm OTP)</button>
+            {sample.type==='WALLET'?<p className="mt-4">Số ví mẫu đã được điền. Nhập mã OTP ở trên rồi chọn Xác nhận thanh toán.</p>:<button type="button" className="btn-outline mt-4" disabled={disabled} onClick={fillSample}>Điền dữ liệu mẫu (không gồm OTP)</button>}
           </aside>
         </div>}
         <button type="submit" className="btn-primary" disabled={disabled||!sample||!/^\d{6}$/.test(fields.otp)}>{busy?'Đang xử lý…':'Xác nhận thanh toán'}</button>

@@ -536,6 +536,10 @@
 
                 <div class="form">
                     <label>
+                        Họ tên người nhận
+                        <input id="shippingName" autocomplete="name" maxlength="120">
+                    </label>
+                    <label>
                         Điện thoại nhận hàng
                         <input
                             id="shippingPhone"
@@ -694,7 +698,9 @@
             $('emailLabel').textContent = me.email;
             $('profileName').value = me.full_name;
             $('profilePhone').value = me.phone || '';
-            $('shippingPhone').value = me.phone || '';
+            $('shippingName').value = data.delivery?.name ?? me.full_name;
+            $('shippingPhone').value = data.delivery?.phone ?? me.phone ?? '';
+            $('shippingAddress').value = data.delivery?.address ?? '';
 
             loadProducts();
             openRequestedTab();
@@ -984,6 +990,7 @@
 
         try {
             const data = await api('/api/customer/checkout', 'POST', {
+                name: $('shippingName').value,
                 phone: $('shippingPhone').value,
                 address: $('shippingAddress').value,
                 items: cart.map(({ variant_id, quantity }) => ({
