@@ -1,0 +1,190 @@
+"""VNPay PAY and QueryDR contract tests using a test secret and fake transport."""
+from contextlib import closing
+import hashlib
+import hmac
+from importlib import import_module
+import sqlite3
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+import pytest
+
+from database.db import get_db_connection
+from services import official_gateway as gateway
+from test_customer_payment_resume import _customer, _stock
+
+SECRET = "vnpay-test-only"
+MERCHANT = "TEST1234"
+IPN = "/payment/gateway/ipn/vnpay"
+RETURN = "/payment/gateway/return/vnpay"
+CSRF = {"X-CSRF-Token": "payment-test-csrf"}
+
+
+def _digest(raw):
+    return hmac.new(SECRET.encode(), raw.encode(), hashlib.sha512).hexdigest()
+
+
+def _sign_pay(fields):
+    return {**fields, "vnp_SecureHash": _digest(urlencode(sorted(fields.items())))}
+
+
+@pytest.fixture
+def started(monkeypatch):
+    import app as app_module
+
+    for key, value in {
+        "APP_ENV": "development", "AURA_GATEWAY_ENABLED": "1",
+        "AURA_GATEWAY_CALLBACK_BASE": "https://merchant.example.test",
+        "AURA_GATEWAY_FRONTEND_URL": "http://127.0.0.1:5173",
+        "AURA_VNPAY_TMN_CODE": MERCHANT, "AURA_VNPAY_HASH_SECRET": SECRET,
+    }.items():
+        monkeypatch.setenv(key, value)
+    client, _ = _customer()
+    with closing(get_db_connection()) as conn:
+        variant, before = conn.execute("""SELECT v.id, v.stock_quantity FROM product_variants v
+            JOIN products p ON p.id=v.product_id WHERE p.is_published=1
+            AND v.stock_quantity>=2 ORDER BY v.id LIMIT 1""").fetchone()
+    created = client.post("/api/customer/checkout", json={
+        "customer": {"name": "Payment Test", "phone": "0901234567", "address": "Test address"},
+        "items": [{"variant_id": variant, "quantity": 1}],
+    }, headers=CSRF)
+    assert created.status_code == 201, created.json
+    order = created.json
+    order_id = order["order_id"]
+    path = f"/api/payment/gateway/{order_id}"
+    assert client.post(path + "/start", json={"provider": "vnpay"}).status_code == 403
+    other, _ = _customer()
+    assert other.post(path + "/start", json={"provider": "vnpay"}, headers=CSRF).status_code == 404
+    assert "vnpay" in client.get(path).json["available"]
+    made = client.post(path + "/start", json={"provider": "vnpay"}, headers=CSRF)
+    assert made.status_code == 200, made.json
+    attempt = made.json["gateway"]
+    assert attempt["state"] == "OPEN" and attempt["qr_image"] is None
+    assert client.post(path + "/start", json={"provider": "vnpay"}, headers=CSRF).json["gateway"] == attempt
+    url = urlsplit(attempt["pay_url"])
+    assert (url.scheme, url.hostname, url.path) == ("https", "sandbox.vnpayment.vn", "/paymentv2/vpcpay.html")
+    params = dict(parse_qsl(url.query))
+    assert params.pop("vnp_SecureHash") == _sign_pay(params)["vnp_SecureHash"]
+    assert params["vnp_Amount"] == str(order["total_amount"] * 100)
+    assert params["vnp_ReturnUrl"] == "https://merchant.example.test" + RETURN
+    callback = {
+        "vnp_TmnCode": MERCHANT, "vnp_TxnRef": params["vnp_TxnRef"],
+        "vnp_Amount": params["vnp_Amount"], "vnp_TransactionNo": str(order_id + 10000),
+        "vnp_ResponseCode": "00", "vnp_TransactionStatus": "00",
+        "vnp_OrderInfo": params["vnp_OrderInfo"],
+    }
+    return client, app_module.app.test_client(), order_id, variant, before, callback, params
+
+
+def _order_state(client, order_id):
+    return client.get(f"/api/customer/orders/{order_id}").json["order"]["status"]
+
+
+def test_vnpay_return_is_read_only_and_ipn_is_idempotent(started):
+    client, public, order_id, variant, before, callback, _ = started
+    assert _stock(variant) == before - 1
+    assert public.get(RETURN, query_string=callback).status_code == 403
+    assert public.head(IPN, query_string=_sign_pay(callback)).status_code == 405
+    returned = public.get(RETURN, query_string=_sign_pay(callback))
+    assert returned.status_code == 303
+    assert returned.location == f"http://127.0.0.1:5173/#/order/{order_id}"
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    assert public.get(IPN, query_string=callback).json["RspCode"] == "97"
+    assert public.get(IPN, query_string=_sign_pay({**callback, "vnp_TxnRef": "missing"})).json["RspCode"] == "01"
+    assert public.get(IPN, query_string=_sign_pay({**callback, "vnp_Amount": "123"})).json["RspCode"] == "04"
+    assert public.get(IPN + "?" + urlencode(_sign_pay(callback)) + "&vnp_TxnRef=second").json["RspCode"] == "99"
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    assert public.get(IPN, query_string=_sign_pay(callback)).json["RspCode"] == "00"
+    assert public.get(IPN, query_string=_sign_pay(callback)).json["RspCode"] == "02"
+    assert _order_state(client, order_id) == "PAID"
+    assert _stock(variant) == before - 1
+
+
+def test_vnpay_signed_failure_restores_stock_once(started):
+    client, public, order_id, variant, before, callback, _ = started
+    uncertain = _sign_pay({**callback, "vnp_ResponseCode": "07", "vnp_TransactionStatus": "07"})
+    assert public.get(IPN, query_string=uncertain).json["RspCode"] == "99"
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    assert _stock(variant) == before - 1
+
+    failed = _sign_pay({**callback, "vnp_ResponseCode": "24", "vnp_TransactionStatus": "02", "vnp_TransactionNo": "0"})
+    assert public.get(IPN, query_string=failed).json["RspCode"] == "00"
+    assert public.get(IPN, query_string=failed).json["RspCode"] == "02"
+    assert _order_state(client, order_id) == "CANCELLED"
+    assert _stock(variant) == before
+    assert public.get(IPN, query_string=_sign_pay(callback)).json["RspCode"] == "99"
+    assert _order_state(client, order_id) == "CANCELLED"
+    assert _stock(variant) == before
+
+
+def test_vnpay_query_requires_signed_matching_transaction(started, monkeypatch):
+    client, public, order_id, variant, before, callback, params = started
+    bad_signature = True
+
+    def query(provider, action, request):
+        assert (provider, action) == ("vnpay", "query")
+        assert request["vnp_TransactionDate"] == params["vnp_CreateDate"]
+        assert request["vnp_TxnRef"] == callback["vnp_TxnRef"]
+        raw_request = "|".join(request[k] for k in (
+            "vnp_RequestId", "vnp_Version", "vnp_Command", "vnp_TmnCode", "vnp_TxnRef",
+            "vnp_TransactionDate", "vnp_CreateDate", "vnp_IpAddr", "vnp_OrderInfo",
+        ))
+        assert _digest(raw_request) == request["vnp_SecureHash"]
+        pairs = (
+            ("vnp_ResponseId", "1"), ("vnp_Command", "querydr"), ("vnp_ResponseCode", "00"),
+            ("vnp_Message", "Success"), ("vnp_TmnCode", MERCHANT), ("vnp_TxnRef", callback["vnp_TxnRef"]),
+            ("vnp_Amount", int(callback["vnp_Amount"])), ("vnp_BankCode", "NCB"),
+            ("vnp_PayDate", "20261211152324"), ("vnp_TransactionNo", int(callback["vnp_TransactionNo"])),
+            ("vnp_TransactionType", "01"), ("vnp_TransactionStatus", "00"),
+            ("vnp_OrderInfo", params["vnp_OrderInfo"]), ("vnp_PromotionCode", ""), ("vnp_PromotionAmount", ""),
+        )
+        signature = _digest("|".join(str(value) for _, value in pairs))
+        return {**dict(pairs), "vnp_SecureHash": "0" * 128 if bad_signature else signature}
+
+    monkeypatch.setattr(gateway, "_post", query)
+    path = f"/api/payment/gateway/{order_id}/reconcile"
+    assert client.post(path, json={}, headers=CSRF).status_code == 502
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    bad_signature = False
+    assert client.post(path, json={}, headers=CSRF).json["verified"] is True
+    assert _order_state(client, order_id) == "PAID"
+    assert _stock(variant) == before - 1
+    assert public.get(IPN, query_string=_sign_pay(callback)).json["RspCode"] == "02"
+
+
+def test_expired_vnpay_attempt_hides_url_without_releasing_unknown_funds(started):
+    client, _, order_id, variant, before, _, _ = started
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("UPDATE gateway_attempts SET provider_created_at=? WHERE order_id=?",
+                     ("20200101000000", order_id))
+    attempt = client.get(f"/api/payment/gateway/{order_id}").json["gateway"]
+    assert (attempt["state"], attempt["pay_url"]) == ("UNKNOWN", None)
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    assert _stock(variant) == before - 1
+
+
+def test_vnpay_migration_preserves_existing_official_attempt():
+    old = import_module("database.migrations.009_gateway_attempts")
+    new = import_module("database.migrations.010_vnpay_gateway")
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.executescript("""
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT NOT NULL);
+            CREATE TABLE payments (transaction_code TEXT PRIMARY KEY, order_id INTEGER, status TEXT);
+            INSERT INTO orders VALUES (1, 'PENDING_PAYMENT');
+            INSERT INTO payments VALUES ('TRX-1', 1, 'PENDING');
+        """)
+        old.migrate(conn)
+        conn.execute("""INSERT INTO gateway_attempts (
+            order_id,transaction_code,provider,merchant_id,provider_order_id,request_id,
+            amount,state,pay_url,qr_payload) VALUES
+            (1,'TRX-1','momo','old-merchant','old-ref','old-req',5000,'OPEN','old-url','old-qr')""")
+        before = conn.execute("SELECT * FROM gateway_attempts").fetchone()
+        conn.commit()
+        new.migrate(conn)
+        conn.commit()
+        attempt = conn.execute("SELECT * FROM gateway_attempts").fetchone()
+        assert attempt[:-1] == before
+        assert attempt[-1] is None
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        with pytest.raises(sqlite3.IntegrityError, match="requires provider reconciliation"):
+            conn.execute("UPDATE orders SET status='CANCELLED' WHERE id=1")

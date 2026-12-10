@@ -230,6 +230,8 @@ python seed_accounts.py
 
 ### 💳 4.2. Đặt hàng và thanh toán mô phỏng
 
+Để chạy **VNPay Sandbox** từ giao diện React trong `frontend-ecommerce`, xem [cấu hình merchant, HTTPS IPN và kịch bản test](docs/OFFICIAL_PAYMENT_SANDBOX.md#vnpay-sandbox).
+
 Checkout và thanh toán yêu cầu đăng nhập Customer. Tạo tài khoản bằng giao diện đăng ký hoặc cấu hình `CUSTOMER_*` rồi chạy `python seed_accounts.py`. Checkout tạo đơn `PENDING_PAYMENT`, trừ/giữ kho trong transaction SQLite, rồi mở giao diện mô phỏng.
 
 Mô phỏng tạo payload/MAC theo định dạng ZaloPay, nhưng **không gọi API ZaloPay hay ngân hàng thật**. Callback mô phỏng phía client chỉ bật trong development hoặc với `ALLOW_PAYMENT_SIMULATION=1`; callback server-to-server giả lập xác thực MAC Key2. Đơn pending hết hạn sau 15 phút bằng scheduler nền mỗi 60 giây và trước checkout.

@@ -13,3 +13,26 @@ def test_relay_only_exposes_callback_and_return(monkeypatch):
     assert r.headers["Cache-Control"]=="no-store"
     r=client.get("/payment/gateway/return/7?resultCode=0&redirect=https://evil.test")
     assert r.status_code==303 and r.headers["Location"]=="http://127.0.0.1:5173/#/order/7"
+
+
+def test_relay_vnpay_forwards_only_fixed_paths_and_preserves_signed_query(monkeypatch):
+    seen = []
+
+    def forward(req, *, allow_return_redirect):
+        seen.append((req.full_url, allow_return_redirect, req.headers))
+        if allow_return_redirect:
+            return b"", 303, proxy.FRONTEND + "/#/order/7"
+        return b'{"RspCode":"00"}', 200, None
+
+    monkeypatch.setattr(proxy, "_send", forward)
+    client = proxy.relay.test_client()
+    query = "vnp_TxnRef=7&vnp_OrderInfo=A+B&vnp_TxnRef=duplicate"
+    ipn = "/payment/gateway/ipn/vnpay"
+    returned = "/payment/gateway/return/vnpay"
+    assert client.get(ipn + "?" + query, headers={"Authorization": "Bearer sample"}).json == {"RspCode": "00"}
+    assert client.get(returned + "?" + query).location == proxy.FRONTEND + "/#/order/7"
+    assert client.get("/payment/gateway/ipn/evil?" + query).status_code == 404
+    assert seen == [
+        (proxy.BACKEND + ipn + "?" + query, False, {}),
+        (proxy.BACKEND + returned + "?" + query, True, {}),
+    ]

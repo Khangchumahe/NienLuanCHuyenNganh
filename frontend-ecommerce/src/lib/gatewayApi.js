@@ -1,16 +1,29 @@
 import {api} from './managementApi.js';
-const providers=['momo','zalopay'];
-export function sandboxUrl(provider,value){
-  if(typeof value!=='string'||/[\x00-\x1f\\]/.test(value))return null;
-  try{const u=new URL(value);const hosts=provider==='momo'?['test-payment.momo.vn']:provider==='zalopay'?['sbgateway.zalopay.vn','sandbox.zalopay.com.vn']:[];
-    return u.protocol==='https:'&&hosts.includes(u.hostname)&&!u.username&&!u.password&&(!u.port||u.port==='443')?value:null;
-  }catch{return null;}
+const sandboxHosts = {
+  momo: ['test-payment.momo.vn'],
+  zalopay: ['sbgateway.zalopay.vn', 'sandbox.zalopay.com.vn'],
+  vnpay: ['sandbox.vnpayment.vn']
+};
+const providers = Object.keys(sandboxHosts);
+
+export function sandboxUrl(provider, value) {
+  if (typeof value !== 'string' || /[\x00-\x1f\\]/.test(value)) return null;
+  try {
+    const url = new URL(value);
+    const hosts = Object.hasOwn(sandboxHosts, provider) ? sandboxHosts[provider] : [];
+    if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.username ||
+        url.password || (url.port && url.port !== '443')) return null;
+    if (provider === 'vnpay' && (url.pathname !== '/paymentv2/vpcpay.html' || url.hash)) return null;
+    return value;
+  } catch {
+    return null;
+  }
 }
 export function gatewayView(data){
   if(!Array.isArray(data?.available)||data.available.some(p=>!providers.includes(p)))throw Error('Danh sách sandbox không hợp lệ.');
   const g=data.gateway;
   if(g===null)return {available:data.available,gateway:null};
-  if(!g||!providers.includes(g.provider)||!['CREATING','OPEN','UNKNOWN','VERIFIED'].includes(g.state)||!Number.isSafeInteger(g.amount)||g.amount<=0)throw Error('Giao dịch sandbox không hợp lệ.');
+  if(!g||!providers.includes(g.provider)||!['CREATING','OPEN','UNKNOWN','VERIFIED','FAILED'].includes(g.state)||!Number.isSafeInteger(g.amount)||g.amount<=0)throw Error('Giao dịch sandbox không hợp lệ.');
   const url=g.pay_url?sandboxUrl(g.provider,g.pay_url):null;
   if(g.pay_url&&!url)throw Error('URL không thuộc sandbox chính thức.');
   const qr=typeof g.qr_image==='string'&&g.qr_image.length<1000000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(g.qr_image)?g.qr_image:null;

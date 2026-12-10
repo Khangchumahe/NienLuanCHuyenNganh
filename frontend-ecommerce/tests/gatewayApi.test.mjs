@@ -17,3 +17,15 @@ test('start and reconcile send only provider or empty body with CSRF',async()=>{
  assert.deepEqual(JSON.parse(calls[1].options.body),{});
  assert.equal(calls[0].options.headers['X-CSRF-Token'],'csrf');
 });
+
+test('VNPay opens only the official PAY path and accepts a failed attempt', () => {
+  const url = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=test';
+  assert.equal(sandboxUrl('vnpay', url), url);
+  for (const bad of [
+    'https://sandbox.vnpayment.vn/other',
+    'https://sandbox.vnpayment.vn.evil.test/paymentv2/vpcpay.html',
+    'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html#fragment',
+  ]) assert.equal(sandboxUrl('vnpay', bad), null);
+  const data = {available: ['vnpay'], gateway: {provider: 'vnpay', state: 'FAILED', amount: 5000}};
+  assert.equal(gatewayView(data).gateway.state, 'FAILED');
+});

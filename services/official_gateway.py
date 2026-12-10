@@ -19,16 +19,20 @@ from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from database.db import get_db_connection
+from services import vnpay
 
 HOSTS = {
+    "vnpay": (vnpay.HOST,),
     "momo": ("test-payment.momo.vn",),
     "zalopay": ("sbgateway.zalopay.vn", "sandbox.zalopay.com.vn"),
 }
 ENDPOINTS = {
+    "vnpay": vnpay.QUERY_URL,
     "momo": "https://test-payment.momo.vn/v2/gateway/api/",
     "zalopay": "https://sb-openapi.zalopay.vn/v2/",
 }
 NAMES = {
+    "vnpay": ("AURA_VNPAY_TMN_CODE", "AURA_VNPAY_HASH_SECRET"),
     "momo": ("AURA_MOMO_PARTNER_CODE", "AURA_MOMO_ACCESS_KEY", "AURA_MOMO_SECRET_KEY"),
     "zalopay": ("AURA_ZALOPAY_APP_ID", "AURA_ZALOPAY_KEY1", "AURA_ZALOPAY_KEY2"),
 }
@@ -55,10 +59,23 @@ def _origin(value, local=False):
 def configuration(provider):
     if provider not in NAMES or os.environ.get("APP_ENV") != "development" or os.environ.get("AURA_GATEWAY_ENABLED") != "1":
         return None
-    merchant, key1, key2 = (os.environ.get(n, "").strip() for n in NAMES[provider])
     callback = _origin(os.environ.get("AURA_GATEWAY_CALLBACK_BASE", ""))
     frontend = _origin(os.environ.get("AURA_GATEWAY_FRONTEND_URL", "http://127.0.0.1:5173"), local=True)
-    if not all((merchant, key1, key2, callback, frontend)):
+    if not callback or not frontend:
+        return None
+    if provider == "vnpay":
+        merchant, secret = (os.environ.get(n, "").strip() for n in NAMES[provider])
+        if not re.fullmatch(r"[A-Za-z0-9]{8}", merchant) or not secret or len(callback + vnpay.RETURN_PATH) > 255:
+            return None
+        try:
+            query_ip = vnpay.normalized_ip(os.environ.get("AURA_VNPAY_QUERY_IP"))
+        except ValueError:
+            return None
+        return {"merchant": merchant, "secret": secret, "callback": callback,
+                "frontend": frontend, "query_ip": query_ip}
+
+    merchant, key1, key2 = (os.environ.get(n, "").strip() for n in NAMES[provider])
+    if not all((merchant, key1, key2)):
         return None
     if provider == "zalopay" and (not merchant.isascii() or not merchant.isdigit() or not 0 < int(merchant) < 2**31):
         return None
@@ -76,7 +93,8 @@ def _url(provider, value):
     try:
         u = urlsplit(value)
         if u.scheme=="https" and u.hostname in HOSTS[provider] and not u.username and not u.password and u.port in (None,443):
-            return value
+            if provider != "vnpay" or (u.path == vnpay.PAY_PATH and not u.fragment):
+                return value
     except ValueError:
         pass
     raise GatewayError("URL trả về không thuộc cổng sandbox cho phép.", 502)
@@ -88,10 +106,11 @@ class _NoRedirect(HTTPRedirectHandler):
 def _post(provider, action, payload):
     # Fixed provider endpoints, TLS certificate verification, no redirects/retries.
     # ZaloPay's documented quickstart uses form-encoded create/query;
-    # MoMo uses JSON. Neither transport follows redirects.
+    # MoMo and VNPay use JSON. The transport does not follow redirects.
     data = urlencode(payload).encode() if provider=="zalopay" else json.dumps(payload,ensure_ascii=False).encode()
     content_type = "application/x-www-form-urlencoded" if provider=="zalopay" else "application/json"
-    req = Request(ENDPOINTS[provider]+action, data=data,
+    endpoint = ENDPOINTS[provider] if provider == "vnpay" else ENDPOINTS[provider] + action
+    req = Request(endpoint, data=data,
                   headers={"Content-Type":content_type,"Accept":"application/json"}, method="POST")
     try:
         with build_opener(_NoRedirect()).open(req, timeout=35) as response:
@@ -133,7 +152,10 @@ def public_attempt(row):
     # Do not return raw provider responses, keys, or callback data.
     cfg=configuration(row["provider"])
     opened=row["state"]=="OPEN" and cfg and cfg["merchant"]==row["merchant_id"]
-    return {"provider":row["provider"],"state":row["state"],"amount":row["amount"],
+    state = row["state"]
+    if row["provider"] == "vnpay" and state == "OPEN" and vnpay.expired(row["provider_created_at"]):
+        state, opened = "UNKNOWN", False
+    return {"provider":row["provider"],"state":state,"amount":row["amount"],
             "pay_url":_url(row["provider"],row["pay_url"]) if opened and row["pay_url"] else None,
             "qr_image":_qr(row["qr_payload"]) if opened else None}
 
@@ -164,14 +186,15 @@ def _create_payload(row, cfg):
     p["mac"]=_mac(cfg["key1"],"|".join(str(p[k]) for k in ("app_id","app_trans_id","app_user","amount","app_time","embed_data","item")))
     return p
 
-def start(order_id, uid, provider):
+def start(order_id, uid, provider, *, client_ip=None):
     if provider not in NAMES:
         raise GatewayError("Nhà cung cấp không hợp lệ.",400)
     cfg=configuration(provider)
     if not cfg:
         raise GatewayError("Sandbox chưa được cấu hình.",503)
     # Check QR dependency before making a persistent reservation.
-    import qrcode
+    if provider != "vnpay":
+        import qrcode
     with closing(get_db_connection()) as conn:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -182,10 +205,24 @@ def start(order_id, uid, provider):
                     raise GatewayError("Đơn đã có giao dịch sandbox khác. Hãy đối soát giao dịch đó.")
                 return public_attempt(previous)
             amount=order["amount"]
+            minimum = 5000 if provider == "vnpay" else 1000
             if (order["order_status"]!="PENDING_PAYMENT" or order["payment_status"]!="PENDING"
-                or amount!=order["total_amount"] or not 1000<=amount<=50000000 or int(amount)!=amount):
-                raise GatewayError("Đơn hoặc số tiền không hợp lệ cho sandbox (1.000–50.000.000 đ).")
+                or amount!=order["total_amount"] or not minimum<=amount<=50000000 or int(amount)!=amount):
+                raise GatewayError(f"Đơn hoặc số tiền không hợp lệ cho sandbox ({minimum:,}–50.000.000 đ).")
             suffix=secrets.token_hex(12)
+            if provider == "vnpay":
+                created = vnpay.now()
+                url = _url(provider, vnpay.payment_url(cfg, suffix, int(amount), created, client_ip))
+                conn.execute("""INSERT INTO gateway_attempts (
+                    order_id,transaction_code,provider,merchant_id,provider_order_id,
+                    request_id,amount,state,pay_url,provider_created_at
+                ) VALUES (?,?,'vnpay',?,?,?,?,'OPEN',?,?)""",
+                    (order_id, order["transaction_code"], cfg["merchant"], suffix,
+                     suffix, int(amount), url, created.strftime(vnpay.TIMESTAMP)))
+                conn.execute("UPDATE payments SET payment_gateway='VNPAY_OFFICIAL_SANDBOX' WHERE transaction_code=?",
+                             (order["transaction_code"],))
+                return public_attempt(_attempt(conn, order_id))
+
             ident=("AURA-"+suffix if provider=="momo" else datetime.now(timezone(timedelta(hours=7))).strftime("%y%m%d")+"_"+suffix)
             conn.execute("""INSERT INTO gateway_attempts(order_id,transaction_code,provider,merchant_id,
                 provider_order_id,request_id,amount,state) VALUES(?,?,?,?,?,?,?,'CREATING')""",
@@ -228,30 +265,82 @@ def start(order_id, uid, provider):
                 conn.execute("UPDATE gateway_attempts SET state='UNKNOWN' WHERE order_id=? AND state='CREATING'",(order_id,))
         raise
 
-def _settle(row, amount, transaction_id):
-    if type(amount) is not int or amount!=row["amount"] or type(transaction_id) is not int or transaction_id<=0:
-        raise GatewayError("Kết quả sandbox không khớp số tiền hoặc mã giao dịch.",409)
+def _settle(row, amount, transaction_id, *, failed=False):
+    if (type(amount) is not int or amount != row["amount"]
+            or (not failed and (type(transaction_id) is not int or transaction_id <= 0))
+            or (failed and row["provider"] != "vnpay")):
+        raise GatewayError("Kết quả sandbox không khớp số tiền hoặc mã giao dịch.", 409)
+    state, payment_status, order_status = (
+        ("FAILED", "FAILED", "CANCELLED") if failed else ("VERIFIED", "SUCCESS", "PAID")
+    )
+    provider_id = str(transaction_id) if transaction_id else None
     try:
-        with closing(get_db_connection()) as conn:
-            with conn:
-                conn.execute("BEGIN IMMEDIATE")
-                current=_attempt(conn,row["order_id"])
-                if not current or current["provider_order_id"]!=row["provider_order_id"]:
-                    raise GatewayError("Không tìm thấy giao dịch sandbox.",404)
-                if current["state"]=="VERIFIED":
-                    if current["provider_transaction_id"]!=str(transaction_id):
-                        raise GatewayError("Mã giao dịch xác nhận bị xung đột.")
-                    return
-                conn.execute("UPDATE gateway_attempts SET state='VERIFIED',provider_transaction_id=? WHERE order_id=?",
-                             (str(transaction_id),row["order_id"]))
-                p=conn.execute("UPDATE payments SET status='SUCCESS' WHERE transaction_code=? AND status='PENDING' AND amount=?",
-                               (row["transaction_code"],amount))
-                o=conn.execute("UPDATE orders SET status='PAID' WHERE id=? AND status='PENDING_PAYMENT' AND total_amount=?",
-                               (row["order_id"],amount))
-                if p.rowcount!=1 or o.rowcount!=1:
-                    raise GatewayError("Trạng thái đơn không phù hợp; cần đối soát thủ công.")
+        with closing(get_db_connection()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = _attempt(conn, row["order_id"])
+            if not current or current["provider_order_id"] != row["provider_order_id"]:
+                raise GatewayError("Không tìm thấy giao dịch sandbox.", 404)
+            if current["state"] in ("VERIFIED", "FAILED"):
+                if current["state"] != state or current["provider_transaction_id"] != provider_id:
+                    raise GatewayError("Kết quả sandbox xung đột. Cần đối soát thủ công.")
+                return False
+            conn.execute("UPDATE gateway_attempts SET state=?,provider_transaction_id=? WHERE order_id=?",
+                         (state, provider_id, row["order_id"]))
+            payment = conn.execute("UPDATE payments SET status=? WHERE transaction_code=? AND status='PENDING' AND amount=?",
+                                   (payment_status, row["transaction_code"], amount))
+            order = conn.execute("UPDATE orders SET status=? WHERE id=? AND status='PENDING_PAYMENT' AND total_amount=?",
+                                 (order_status, row["order_id"], amount))
+            if payment.rowcount != 1 or order.rowcount != 1:
+                raise GatewayError("Trạng thái đơn không phù hợp; cần đối soát thủ công.")
+            if failed:
+                conn.execute("""UPDATE product_variants
+                    SET stock_quantity = stock_quantity + (
+                        SELECT SUM(quantity) FROM order_items
+                        WHERE order_id=? AND variant_id=product_variants.id)
+                    WHERE id IN (SELECT variant_id FROM order_items WHERE order_id=?)""",
+                    (row["order_id"], row["order_id"]))
+            return True
     except sqlite3.IntegrityError:
         raise GatewayError("Kết quả sandbox xung đột với dữ liệu giao dịch.") from None
+
+
+def _vnpay_result(row, data, *, query=False):
+    amount = vnpay.numeric(data.get("vnp_Amount"), 12)
+    if amount != row["amount"] * 100:
+        raise GatewayError("Số tiền VNPay không khớp với đơn.", 422)
+    transaction_id = vnpay.numeric(data.get("vnp_TransactionNo"), 15)
+    code, status = data.get("vnp_ResponseCode"), data.get("vnp_TransactionStatus")
+    if code == status == "00":
+        return "VERIFIED", _settle(row, row["amount"], transaction_id)
+    # Confirm only documented final failures. In particular, 07 and 04 may
+    # involve a debit, and an incomplete transaction can still succeed.
+    if status == "02" and (query or code in {"09", "10", "11", "12", "13", "24", "51", "65", "75", "79"}):
+        return "FAILED", _settle(row, row["amount"], transaction_id, failed=True)
+    if not query and (code == "07" or status in {"04", "05", "06", "07", "09"}):
+        with closing(get_db_connection()) as conn, conn:
+            conn.execute("UPDATE gateway_attempts SET state='UNKNOWN' WHERE order_id=? AND state='OPEN'",
+                         (row["order_id"],))
+    return "UNKNOWN", False
+
+
+def vnpay_callback(params, *, settle):
+    cfg = configuration("vnpay")
+    if not cfg:
+        raise GatewayError("VNPay Sandbox chưa được cấu hình.", 503)
+    if not vnpay.verify_pay(params, cfg["secret"]) or params.get("vnp_TmnCode") != cfg["merchant"]:
+        raise GatewayError("Chữ ký VNPay không hợp lệ.", 403)
+    with closing(get_db_connection()) as conn:
+        row = conn.execute("""SELECT * FROM gateway_attempts
+            WHERE provider='vnpay' AND merchant_id=? AND provider_order_id=?""",
+            (cfg["merchant"], params.get("vnp_TxnRef"))).fetchone()
+    if not row:
+        raise GatewayError("Không tìm thấy giao dịch VNPay.", 404)
+    if not settle:
+        if vnpay.numeric(params.get("vnp_Amount"), 12) != row["amount"] * 100:
+            raise GatewayError("Số tiền VNPay không khớp với đơn.", 422)
+        return cfg["frontend"] + "/#/order/" + str(row["order_id"])
+    return _vnpay_result(dict(row), params)
+
 
 def reconcile(order_id,uid):
     with closing(get_db_connection()) as conn:
@@ -261,10 +350,27 @@ def reconcile(order_id,uid):
         raise GatewayError("Đơn chưa có giao dịch sandbox.",404)
     if row["state"]=="VERIFIED":
         return {"verified":True}
+    if row["state"] == "FAILED":
+        return {"verified": False, "failed": True}
     provider=row["provider"]
     cfg=configuration(provider)
     if not cfg or cfg["merchant"]!=row["merchant_id"]:
         raise GatewayError("Thiếu cấu hình merchant ban đầu để đối soát.",503)
+    if provider == "vnpay":
+        payload = vnpay.query_payload(cfg, row["provider_order_id"], row["provider_created_at"])
+        result = _post(provider, "query", payload)
+        if (not vnpay.verify_query(result, cfg["secret"])
+                or result.get("vnp_Command") != "querydr"
+                or result.get("vnp_TmnCode") != cfg["merchant"]
+                or result.get("vnp_TxnRef") != row["provider_order_id"]):
+            raise GatewayError("Chữ ký hoặc định danh phản hồi truy vấn VNPay không hợp lệ.", 502)
+        if result.get("vnp_ResponseCode") != "00":
+            return {"verified": False}
+        if result.get("vnp_TransactionType") != "01":
+            raise GatewayError("Phản hồi VNPay không phải giao dịch thanh toán.", 502)
+        state, changed = _vnpay_result(row, result, query=True)
+        return {"verified": state == "VERIFIED", "failed": state == "FAILED",
+                "stock_restored": state == "FAILED" and changed}
     if provider=="momo":
         p={"partnerCode":cfg["merchant"],"orderId":row["provider_order_id"],"requestId":secrets.token_hex(16),"lang":"vi"}
         p["signature"]=_signed({**p,"accessKey":cfg["key1"]},("accessKey","orderId","partnerCode","requestId"),cfg["key2"])

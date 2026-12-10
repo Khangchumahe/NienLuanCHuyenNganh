@@ -1,16 +1,41 @@
-# MoMo / ZaloPay sandbox chính thức (opt-in)
+# Sandbox thanh toán chính thức
 
 Không sử dụng production, không có tiền thật; bộ simulator cũ vẫn hoạt động.
 Chỉ bật trên DB demo riêng, APP_ENV=development, FLASK_DEBUG=0.
 Các API adapter dùng HTTPS host test cố định, không dùng URL do khách nhập.
 Tạo giao dịch bằng số tiền SQLite, một định danh duy nhất mỗi đơn; QR render SVG cục bộ từ dữ liệu provider, không gửi qua dịch vụ QR bên thứ ba. Nếu provider không trả QR thì mở trang provider.
 
-## Merchant và callback
+## VNPay Sandbox
+
+1. Tại thư mục gốc, cài thư viện bằng `python -m pip install -r requirements.txt`. Sao chép `.env.example` thành `.env` nếu máy chưa có file này. Điền mã website test và HashSecret mới do VNPay cấp trong hai biến `AURA_VNPAY_*` bên dưới.
+2. Chạy `python scripts/run_gateway_callback_proxy.py` trong một terminal. Tạo HTTPS tunnel đến cổng relay `5001`, ví dụ `ngrok http 5001`. Điền origin HTTPS vào `.env` và đăng ký IPN `https://TEN-MIEN-TEST/payment/gateway/ipn/vnpay` với VNPay. Return URL là `https://TEN-MIEN-TEST/payment/gateway/return/vnpay`. Nếu tunnel đổi tên miền, cập nhật cấu hình và IPN, rồi khởi động lại Flask.
+3. Chạy `python app.py` ở thư mục gốc. Trong terminal khác chạy `cd frontend-ecommerce`, `npm ci` và `npm run dev`. Mở React tại `http://127.0.0.1:5173`, đăng nhập Customer, tạo đơn và chọn **Thanh toán VNPay Sandbox** trong chi tiết đơn.
+4. Trên trang Sandbox, chọn NCB. Thẻ test thành công là `9704198526191432198`, tên `NGUYEN VAN A`, ngày phát hành `07/15`, OTP `123456`. Khi quay lại đơn hàng, nếu trạng thái vẫn là `PENDING_PAYMENT`, chọn **Kiểm tra kết quả sandbox** để gọi QueryDR.
+
+```dotenv
+APP_ENV=development
+FLASK_DEBUG=0
+AURA_GATEWAY_ENABLED=1
+AURA_GATEWAY_CALLBACK_BASE=https://TEN-MIEN-TEST
+AURA_GATEWAY_FRONTEND_URL=http://127.0.0.1:5173
+AURA_VNPAY_TMN_CODE=
+AURA_VNPAY_HASH_SECRET=
+# Tùy chọn. Dùng IP của máy chủ merchant cho yêu cầu QueryDR khi chạy từ máy chủ riêng.
+AURA_VNPAY_QUERY_IP=127.0.0.1
+```
+
+Ứng dụng dùng URL PAY 2.1.0 công bố tại `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`. Khóa chỉ đọc ở Flask. Mỗi đơn giữ một mã tham chiếu. Migration 010 bảo toàn giao dịch MoMo/ZaloPay đã lưu. IPN đã xác thực hoặc QueryDR có thể đánh dấu đơn `PAID`, hoặc hủy đơn và hoàn kho một lần khi VNPay xác nhận thất bại. Nếu hết 15 phút hoặc nhà cung cấp trả trạng thái chưa rõ, link cũ hết hiệu lực và đơn tiếp tục giữ kho để đối soát. Cổng hiện dùng cùng giới hạn nội bộ tối đa 50 triệu VND như các sandbox khác. Chạy test với một DB demo riêng để không ảnh hưởng tồn kho dùng chung.
+
+[Tài liệu VNPay PAY](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html) · [Thẻ test](https://sandbox.vnpayment.vn/apis/vnpay-demo/) · [QueryDR](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html)
+
+## Merchant MoMo/ZaloPay và callback
 Lấy thông tin merchant TEST tại https://business.momo.vn và https://sbmc.zalopay.vn/home.
 Cần HTTPS origin công khai thuộc quyền quản lý của bạn, reverse proxy chỉ cho phép:
 - POST /payment/gateway/callback/momo
 - POST /payment/gateway/callback/zalopay
 - GET /payment/gateway/return/<order_id>
+- GET /payment/gateway/ipn/vnpay
+- GET /payment/gateway/return/vnpay
 Không public toàn bộ Flask dev server, không bật debugger, không mở DB/admin API ra Internet.
 Provider có thể yêu cầu đăng ký callback/redirect URL. Nếu không nhận callback, nút Kiểm tra kết quả gọi query API server-to-server. Máy quét dùng test app/tài khoản sandbox; return localhost chỉ dùng được trên máy chạy React.
 
@@ -52,5 +77,5 @@ Tạo HTTPS tunnel chỉ tới port 5001, ví dụ ngrok với tài khoản củ
 ```powershell
 ngrok http 5001
 ```
-Sao chép HTTPS origin mà ngrok cấp vào AURA_GATEWAY_CALLBACK_BASE trong Terminal Flask. Không tunnel port 5000 hoặc 5173. Relay chỉ forward hai callback POST về localhost:5000; return GET chuyển về React localhost:5173, bỏ toàn bộ query. Các API/auth/admin khác trả 404. Nếu dùng domain triển khai khác, dùng reverse proxy riêng theo mục đầu.
+Sao chép HTTPS origin mà ngrok cấp vào AURA_GATEWAY_CALLBACK_BASE trong Terminal Flask. Không tunnel port 5000 hoặc 5173. Relay chuyển callback MoMo/ZaloPay và IPN/Return VNPay về Flask trên localhost:5000. Return cũ bỏ query và chuyển về React localhost:5173. Return VNPay chỉ chuyển hướng sau khi Flask xác thực chữ ký. Các API/auth/admin khác trả 404. Nếu dùng domain triển khai khác, dùng reverse proxy riêng theo mục đầu.
 Playwright thêm hai scenario momo_hosted_gateway_mock và zalopay_hosted_gateway_mock, kiểm tra QR SVG, hosted href, resume, ẩn simulator và query PAID từ Flask/SQLite với transport synthetic riêng trong child process. Không click/scan QR fixture, không kết nối nhà cung cấp, không đánh đồng với live sandbox.
