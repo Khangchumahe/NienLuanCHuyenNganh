@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {readGateway, startGateway, reconcileGateway, sandboxUrl} from '../lib/gatewayApi';
 import {formatVnd} from '../lib/catalogApi';
+import {cancelPending} from '../lib/paymentApi';
 
 const autoCheckInterval = 20000;
 const autoCheckLimit = 10;
@@ -81,15 +82,21 @@ export default function GatewayPanel({order, csrfToken, authBusy, onBusy, onRelo
     };
   }, [autoCheck, csrfToken, id, onReload, onResult]);
 
-  async function run(start) {
+  const canCancel = order.status === 'PENDING_PAYMENT' && gateway?.provider === 'vnpay';
+  async function run(action) {
+    const start = action === 'start';
     if (disabled || lock.current || (start && !canStart)) return;
+    if (action === 'cancel' && (!canCancel || !window.confirm('Hủy đơn hàng này? AURA sẽ kiểm tra trạng thái trên VNPay trước.'))) return;
     const paymentTab = start && local ? window.open('about:blank', '_blank') : null;
     if (paymentTab) paymentTab.opener = null;
     lock.current = true;
     setBusy(true);
     onBusy(true);
     try {
-      if (start) {
+      if (action === 'cancel') {
+        await cancelPending({order}, csrfToken, {signal: AbortSignal.timeout(45000)});
+        onResult('Đơn đã hủy và hàng đã được hoàn vào kho.');
+      } else if (start) {
         const {gateway: attempt} = await startGateway(id, 'vnpay', csrfToken, {retryRef});
         const url = attempt?.provider === 'vnpay' && attempt.state === 'OPEN'
           ? sandboxUrl('vnpay', attempt.pay_url) : null;
@@ -129,15 +136,18 @@ export default function GatewayPanel({order, csrfToken, authBusy, onBusy, onRelo
       {gateway.provider === 'vnpay' && gateway.state === 'UNKNOWN' &&
         <p className="mt-3 text-sm">Liên kết có thể đã hết hạn. Hãy kiểm tra kết quả giao dịch cũ trước khi thanh toán lại.</p>}
       {retryRef && <button type="button" className="btn-primary mt-4" disabled={disabled || !vnpayReady}
-        onClick={() => run(true)}>Thử lại VNPay</button>}
+        onClick={() => run("start")}>Thử lại VNPay</button>}
       {payUrl && <a className="btn-primary mt-4 inline-flex" href={payUrl} target={local ? "_blank" : undefined} rel="noopener noreferrer">Tiếp tục thanh toán VNPay Sandbox</a>}
-      {['CREATING', 'OPEN', 'UNKNOWN'].includes(gateway.state) && <button type="button" className="btn-outline mt-3" disabled={disabled} onClick={() => run(false)}>Kiểm tra kết quả sandbox</button>}
+      {['CREATING', 'OPEN', 'UNKNOWN'].includes(gateway.state) && <button type="button" className="btn-outline mt-3" disabled={disabled} onClick={() => run("reconcile")}>Kiểm tra kết quả sandbox</button>}
     </> : <>
-      <button type="button" className="btn-primary mt-4" disabled={disabled || !vnpayReady} onClick={() => run(true)}>Thanh toán VNPay Sandbox</button>
+      <button type="button" className="btn-primary mt-4" disabled={disabled || !vnpayReady} onClick={() => run("start")}>Thanh toán VNPay Sandbox</button>
       {!current && <p role="status" className="mt-3 text-sm">Đang kiểm tra cấu hình VNPay…</p>}
       {current?.error && <p role="alert" className="mt-3 text-sm text-red-800">{current.error}</p>}
       {current?.data && !vnpayReady && <p role="status" className="mt-3 text-sm">{current.data.vnpay_setup_error ?? setupFallback}</p>}
     </>}
     <button className="btn-outline mt-3" type="button" disabled={disabled} onClick={() => setRevision(n => n + 1)}>Tải lại trạng thái VNPay</button>
+    {canCancel && <div className="mt-4 border-t border-stone-200 pt-4">
+      <button type="button" className="btn-outline" disabled={disabled} onClick={() => run("cancel")}>Hủy đơn</button>
+    </div>}
   </section>;
 }

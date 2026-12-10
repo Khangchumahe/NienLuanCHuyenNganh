@@ -1,7 +1,9 @@
 """AURA customer portal: customer-owned orders and profile, without changing admin endpoints."""
+from contextlib import closing
 import sqlite3
 from flask import render_template, jsonify, request, g
-from database.db import get_db_connection, sp_create_order_and_deduct_stock
+from database.db import get_db_connection, sp_create_order_and_deduct_stock, sp_process_payment_webhook
+from services import official_gateway as gateway
 
 
 def register_customer_routes(app, require_login, require_csrf):
@@ -63,24 +65,41 @@ def register_customer_routes(app, require_login, require_csrf):
     def customer_cancel_order(order_id):
         if g.user['role'] != 'CUSTOMER':
             return jsonify(success=False, error='Chỉ dành cho Customer'), 403
-        conn = get_db_connection()
-        try:
-            payment = conn.execute('''SELECT p.transaction_code, o.status FROM payments p
-                JOIN orders o ON o.id=p.order_id JOIN customer_order_links l ON l.order_id=o.id
-                WHERE o.id=? AND l.user_id=? ORDER BY p.id LIMIT 1''',
-                (order_id, g.user['id'])).fetchone()
-            if not payment:
-                return jsonify(success=False, error='Không tìm thấy đơn hàng'), 404
+        customer_id = g.user['id']
+        with closing(get_db_connection()) as conn:
+            payment = conn.execute("""SELECT p.transaction_code, o.status, a.provider, a.state AS gateway_state
+                FROM payments p JOIN orders o ON o.id=p.order_id
+                JOIN customer_order_links l ON l.order_id=o.id
+                LEFT JOIN gateway_attempts a ON a.order_id=o.id
+                WHERE o.id=? AND l.user_id=? ORDER BY p.id LIMIT 1""",
+                (order_id, customer_id)).fetchone()
+        if not payment:
+            return jsonify(success=False, error='Không tìm thấy đơn hàng'), 404
+
+        from app import _sync_catalog_in_background
+        if payment['provider'] == 'vnpay':
+            if payment['status'] == 'CANCELLED' and payment['gateway_state'] == 'FAILED':
+                return jsonify(success=True, order_id=order_id, new_status='CANCELLED', duplicate=True)
             if payment['status'] != 'PENDING_PAYMENT':
                 return jsonify(success=False, error='Chỉ có thể hủy đơn đang chờ thanh toán.'), 409
-            from database.db import sp_process_payment_webhook
-            result = sp_process_payment_webhook(payment['transaction_code'], 'CANCELLED', customer_user_id=g.user['id'])
-            if result.get('success') and not result.get('duplicate'):
-                from app import _sync_catalog_in_background
-                _sync_catalog_in_background('customer order cancellation stock restoration')
-            return jsonify(result), (200 if result.get('success') else 409)
-        finally:
-            conn.close()
+            try:
+                result = gateway.reconcile(order_id, customer_id)
+            except gateway.GatewayError as exc:
+                return jsonify(success=False, error=str(exc)), exc.status
+            if result.get('verified'):
+                return jsonify(success=False, error='Đơn đã thanh toán thành công qua VNPay nên không thể hủy từ trang này.'), 409
+            if not result.get('failed'):
+                return jsonify(success=False, error='VNPay chưa xác nhận giao dịch thất bại hoặc đã hủy. Đơn vẫn chờ thanh toán. Hãy thử hủy lại sau.'), 409
+            if result.get('stock_restored'):
+                _sync_catalog_in_background('VNPay cancellation stock restoration')
+            return jsonify(success=True, order_id=order_id, new_status='CANCELLED')
+
+        if payment['status'] != 'PENDING_PAYMENT':
+            return jsonify(success=False, error='Chỉ có thể hủy đơn đang chờ thanh toán.'), 409
+        result = sp_process_payment_webhook(payment['transaction_code'], 'CANCELLED', customer_user_id=customer_id)
+        if result.get('success') and not result.get('duplicate'):
+            _sync_catalog_in_background('customer order cancellation stock restoration')
+        return jsonify(result), (200 if result.get('success') else 409)
 
     @app.patch('/api/customer/profile')
     @require_login

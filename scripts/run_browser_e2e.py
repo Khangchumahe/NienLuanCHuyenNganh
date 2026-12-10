@@ -822,10 +822,29 @@ class Suite:
         self.expect(section.get_by_role("button",name="Kiểm tra kết quả sandbox")).to_be_visible()
         self.expect(section.get_by_role("button",name="Thử lại VNPay")).to_have_count(0)
 
-        detail["order"]["status"]="CANCELLED"
-        detail["gateway"]["state"]="FAILED"
-        current_attempt.update(state="FAILED",retry_ref=expected_ref)
-        p.reload()
+        cancel_path=order_path+"/cancel"
+        cancel=section.get_by_role("button",name="Hủy đơn",exact=True)
+        self.expect(cancel).to_be_enabled()
+        undecided="VNPay chưa xác nhận giao dịch thất bại hoặc đã hủy."
+        p.route("**"+cancel_path,lambda route:route.fulfill(status=409,json={"success":False,"error":undecided}))
+        p.once("dialog",lambda dialog:dialog.accept())
+        cancel.click()
+        self.expect(p.get_by_text(undecided,exact=True)).to_be_visible()
+        self.expect(p.get_by_text("Trạng thái: PENDING_PAYMENT",exact=True)).to_be_visible()
+
+        def confirm_cancellation(route):
+            detail["order"]["status"]="CANCELLED"
+            detail["payment"]=None
+            detail["gateway"]["state"]="FAILED"
+            current_attempt.update(state="FAILED",retry_ref=expected_ref)
+            route.fulfill(json={"success":True,"order_id":order["order_id"],"new_status":"CANCELLED"})
+
+        p.unroute("**"+cancel_path)
+        p.route("**"+cancel_path,confirm_cancellation)
+        p.once("dialog",lambda dialog:dialog.accept())
+        cancel.click()
+        self.expect(p.get_by_text("Trạng thái: CANCELLED",exact=True)).to_be_visible()
+        self.expect(cancel).to_have_count(0)
         retry=section.get_by_role("button",name="Thử lại VNPay")
         self.expect(retry).to_be_enabled()
         checkout_url="https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"

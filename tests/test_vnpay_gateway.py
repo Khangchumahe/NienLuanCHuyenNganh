@@ -281,3 +281,49 @@ def test_vnpay_retry_keeps_failed_order_when_stock_unavailable(started):
     assert client.get(path).json["gateway"]["retry_ref"] == retry["retry_ref"]
     with closing(get_db_connection()) as conn:
         assert conn.execute("SELECT COUNT(*) FROM vnpay_failed_attempts").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(("provider_status", "expected_order", "expected_http"), [
+    ("01", "PENDING_PAYMENT", 409),
+    ("00", "PAID", 409),
+    ("02", "CANCELLED", 200),
+])
+def test_vnpay_cancel_checks_provider_before_releasing_stock(
+    started, monkeypatch, provider_status, expected_order, expected_http,
+):
+    from services import vnpay
+
+    client, _, order_id, variant, before, callback, _ = started
+    path = f"/api/customer/orders/{order_id}/cancel"
+    queries = []
+
+    def query(provider, action, request):
+        assert (provider, action) == ("vnpay", "query")
+        assert request["vnp_TxnRef"] == callback["vnp_TxnRef"]
+        queries.append(request)
+        reply = {
+            "vnp_ResponseId": "1", "vnp_Command": "querydr", "vnp_ResponseCode": "00",
+            "vnp_Message": "Success", "vnp_TmnCode": MERCHANT, "vnp_TxnRef": callback["vnp_TxnRef"],
+            "vnp_Amount": callback["vnp_Amount"], "vnp_BankCode": "NCB",
+            "vnp_TransactionNo": callback["vnp_TransactionNo"], "vnp_TransactionType": "01",
+            "vnp_TransactionStatus": provider_status, "vnp_OrderInfo": callback["vnp_OrderInfo"],
+        }
+        reply["vnp_SecureHash"] = _digest(vnpay.pipe_message(reply, vnpay.QUERY_RESPONSE_FIELDS))
+        return reply
+
+    monkeypatch.setattr(gateway, "_post", query)
+    assert client.post(path, json={}).status_code == 403
+    other, _ = _customer()
+    assert other.post(path, json={}, headers=CSRF).status_code == 404
+    assert not queries
+    response = client.post(path, json={}, headers=CSRF)
+    assert response.status_code == expected_http, response.json
+    assert len(queries) == 1
+    assert _order_state(client, order_id) == expected_order
+    assert _stock(variant) == (before if expected_order == "CANCELLED" else before - 1)
+    if expected_order == "CANCELLED":
+        assert response.json["order_id"] == order_id
+        assert response.json["new_status"] == "CANCELLED"
+        assert client.post(path, json={}, headers=CSRF).json["duplicate"]
+        assert len(queries) == 1
+        assert _stock(variant) == before

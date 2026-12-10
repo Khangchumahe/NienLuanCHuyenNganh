@@ -9,7 +9,7 @@ Tạo giao dịch bằng số tiền SQLite, một định danh duy nhất mỗi
 
 Trong `.env` của Flask, dùng `APP_ENV=development`, `AURA_GATEWAY_ENABLED=1`, `AURA_VNPAY_LOCAL_ONLY=1` và `AURA_GATEWAY_FRONTEND_URL=http://127.0.0.1:5173`. Điền `AURA_VNPAY_TMN_CODE` và `AURA_VNPAY_HASH_SECRET` của Sandbox. Có thể để `AURA_GATEWAY_CALLBACK_BASE` trống. Chạy `python app.py` (cổng 5000) và React (cổng 5173). Chế độ này không dùng relay hay tunnel.
 
-Trang thanh toán mở ở tab riêng. Nếu VNPay cho phép Return URL localhost, Flask nhận phản hồi ở `http://127.0.0.1:5000/payment/gateway/return/vnpay` và đưa trình duyệt về đơn hàng. Nếu VNPay không quay về, mở lại tab đơn hàng AURA. Khi tab hiển thị, React tự gọi Flask đối soát với VNPay qua QueryDR, tối đa 10 lần trong mỗi đợt kiểm tra. Nút **Kiểm tra kết quả sandbox** vẫn dùng được. Flask chỉ ghi `PAID` sau khi xác thực kết quả thành công từ VNPay. Chưa xác minh khả năng VNPay chấp nhận Return URL localhost với merchant cụ thể.
+Trang thanh toán mở ở tab riêng. Nếu VNPay cho phép Return URL localhost, Flask nhận phản hồi ở `http://127.0.0.1:5000/payment/gateway/return/vnpay` và đưa trình duyệt về đơn hàng. Nếu VNPay không quay về, mở lại tab đơn hàng AURA. Khi tab hiển thị, React tự gọi Flask đối soát với VNPay qua QueryDR, tối đa 10 lần trong mỗi đợt kiểm tra. Nút **Kiểm tra kết quả sandbox** vẫn dùng được. Nút **Hủy đơn** trên đơn chờ thanh toán sẽ hỏi VNPay trước. Nếu giao dịch đã thành công, đơn chuyển sang `PAID`. Nếu VNPay xác nhận thất bại, đơn chuyển sang `CANCELLED` và hàng được hoàn kho. Flask chỉ ghi `PAID` sau khi xác thực kết quả thành công từ VNPay. Chưa xác minh khả năng VNPay chấp nhận Return URL localhost với merchant cụ thể.
 
 ## VNPay Sandbox
 
