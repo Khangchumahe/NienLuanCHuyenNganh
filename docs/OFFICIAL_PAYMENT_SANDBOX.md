@@ -7,6 +7,8 @@ Tạo giao dịch bằng số tiền SQLite, một định danh duy nhất mỗi
 
 ## VNPay Sandbox
 
+VNPay luôn hiển thị trên trang chi tiết đơn chờ thanh toán của React. Nếu nút bị khóa, đọc thông báo ngay bên dưới, cập nhật `.env` của Flask rồi khởi động lại Flask. React chỉ cung cấp VNPay và thẻ mô phỏng cho giao dịch mới. Những đơn đã mở giao dịch MoMo hoặc ZaloPay vẫn có thể đối soát.
+
 1. Tại thư mục gốc, cài thư viện bằng `python -m pip install -r requirements.txt`. Sao chép `.env.example` thành `.env` nếu máy chưa có file này. Điền mã website test và HashSecret mới do VNPay cấp trong hai biến `AURA_VNPAY_*` bên dưới.
 2. Chạy `python scripts/run_gateway_callback_proxy.py` trong một terminal. Tạo HTTPS tunnel đến cổng relay `5001`, ví dụ `ngrok http 5001`. Điền origin HTTPS vào `.env` và đăng ký IPN `https://TEN-MIEN-TEST/payment/gateway/ipn/vnpay` với VNPay. Return URL là `https://TEN-MIEN-TEST/payment/gateway/return/vnpay`. Nếu tunnel đổi tên miền, cập nhật cấu hình và IPN, rồi khởi động lại Flask.
 3. Chạy `python app.py` ở thư mục gốc. Trong terminal khác chạy `cd frontend-ecommerce`, `npm ci` và `npm run dev`. Mở React tại `http://127.0.0.1:5173`, đăng nhập Customer, tạo đơn và chọn **Thanh toán VNPay Sandbox** trong chi tiết đơn.
@@ -78,4 +80,4 @@ Tạo HTTPS tunnel chỉ tới port 5001, ví dụ ngrok với tài khoản củ
 ngrok http 5001
 ```
 Sao chép HTTPS origin mà ngrok cấp vào AURA_GATEWAY_CALLBACK_BASE trong Terminal Flask. Không tunnel port 5000 hoặc 5173. Relay chuyển callback MoMo/ZaloPay và IPN/Return VNPay về Flask trên localhost:5000. Return cũ bỏ query và chuyển về React localhost:5173. Return VNPay chỉ chuyển hướng sau khi Flask xác thực chữ ký. Các API/auth/admin khác trả 404. Nếu dùng domain triển khai khác, dùng reverse proxy riêng theo mục đầu.
-Playwright thêm hai scenario momo_hosted_gateway_mock và zalopay_hosted_gateway_mock, kiểm tra QR SVG, hosted href, resume, ẩn simulator và query PAID từ Flask/SQLite với transport synthetic riêng trong child process. Không click/scan QR fixture, không kết nối nhà cung cấp, không đánh đồng với live sandbox.
+Playwright kiểm tra trạng thái thiếu cấu hình và sẵn sàng của nút VNPay trong React với phản hồi thử nghiệm. Các bài test tích hợp Flask kiểm tra chữ ký và đối soát mà không kết nối nhà cung cấp.

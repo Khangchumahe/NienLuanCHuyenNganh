@@ -15,7 +15,7 @@ import re
 import secrets
 import sqlite3
 import time
-from urllib.parse import urlsplit, urlencode
+from urllib.parse import parse_qs, urlsplit, urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from database.db import get_db_connection
@@ -56,23 +56,36 @@ def _origin(value, local=False):
         pass
     return None
 
+def _vnpay_configuration():
+    if os.environ.get("APP_ENV") != "development" or os.environ.get("AURA_GATEWAY_ENABLED") != "1":
+        return None, "Đặt APP_ENV=development và AURA_GATEWAY_ENABLED=1 trong .env của Flask."
+    callback = _origin(os.environ.get("AURA_GATEWAY_CALLBACK_BASE", ""))
+    host = (urlsplit(callback).hostname or "") if callback else ""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]+", host) or len(callback + vnpay.RETURN_PATH) > 255:
+        return None, "Đặt AURA_GATEWAY_CALLBACK_BASE thành địa chỉ HTTPS của tunnel, không dùng tên miền mẫu."
+    frontend = _origin(os.environ.get("AURA_GATEWAY_FRONTEND_URL", "http://127.0.0.1:5173"), local=True)
+    if not frontend:
+        return None, "Kiểm tra AURA_GATEWAY_FRONTEND_URL trong .env của Flask."
+    merchant, secret = (os.environ.get(n, "").strip() for n in NAMES["vnpay"])
+    if not re.fullmatch(r"[A-Za-z0-9]{8}", merchant) or not secret:
+        return None, "Điền AURA_VNPAY_TMN_CODE và AURA_VNPAY_HASH_SECRET trong .env của Flask."
+    try:
+        query_ip = vnpay.normalized_ip(os.environ.get("AURA_VNPAY_QUERY_IP"))
+    except ValueError:
+        return None, "Kiểm tra địa chỉ IP trong AURA_VNPAY_QUERY_IP."
+    return {"merchant": merchant, "secret": secret, "callback": callback,
+            "frontend": frontend, "query_ip": query_ip}, None
+
+
 def configuration(provider):
+    if provider == "vnpay":
+        return _vnpay_configuration()[0]
     if provider not in NAMES or os.environ.get("APP_ENV") != "development" or os.environ.get("AURA_GATEWAY_ENABLED") != "1":
         return None
     callback = _origin(os.environ.get("AURA_GATEWAY_CALLBACK_BASE", ""))
     frontend = _origin(os.environ.get("AURA_GATEWAY_FRONTEND_URL", "http://127.0.0.1:5173"), local=True)
     if not callback or not frontend:
         return None
-    if provider == "vnpay":
-        merchant, secret = (os.environ.get(n, "").strip() for n in NAMES[provider])
-        if not re.fullmatch(r"[A-Za-z0-9]{8}", merchant) or not secret or len(callback + vnpay.RETURN_PATH) > 255:
-            return None
-        try:
-            query_ip = vnpay.normalized_ip(os.environ.get("AURA_VNPAY_QUERY_IP"))
-        except ValueError:
-            return None
-        return {"merchant": merchant, "secret": secret, "callback": callback,
-                "frontend": frontend, "query_ip": query_ip}
 
     merchant, key1, key2 = (os.environ.get(n, "").strip() for n in NAMES[provider])
     if not all((merchant, key1, key2)):
@@ -153,8 +166,13 @@ def public_attempt(row):
     cfg=configuration(row["provider"])
     opened=row["state"]=="OPEN" and cfg and cfg["merchant"]==row["merchant_id"]
     state = row["state"]
-    if row["provider"] == "vnpay" and state == "OPEN" and vnpay.expired(row["provider_created_at"]):
-        state, opened = "UNKNOWN", False
+    if row["provider"] == "vnpay" and state == "OPEN":
+        if vnpay.expired(row["provider_created_at"]):
+            state, opened = "UNKNOWN", False
+        elif opened and row["pay_url"]:
+            return_urls = parse_qs(urlsplit(row["pay_url"]).query).get("vnp_ReturnUrl")
+            if return_urls != [cfg["callback"] + vnpay.RETURN_PATH]:
+                state, opened = "UNKNOWN", False
     return {"provider":row["provider"],"state":state,"amount":row["amount"],
             "pay_url":_url(row["provider"],row["pay_url"]) if opened and row["pay_url"] else None,
             "qr_image":_qr(row["qr_payload"]) if opened else None}
@@ -164,7 +182,11 @@ def read_state(order_id, uid):
         conn.execute("BEGIN")
         _owned(conn,order_id,uid)
         row=_attempt(conn,order_id)
-        return {"available":[p for p in NAMES if configuration(p)],"gateway":public_attempt(row)}
+        vnpay_config, setup_error = _vnpay_configuration()
+        available = [provider for provider in ("momo", "zalopay") if configuration(provider)]
+        if vnpay_config:
+            available.insert(0, "vnpay")
+        return {"available": available, "gateway": public_attempt(row), "vnpay_setup_error": setup_error}
 
 def _create_payload(row, cfg):
     provider=row["provider"]
@@ -189,9 +211,14 @@ def _create_payload(row, cfg):
 def start(order_id, uid, provider, *, client_ip=None):
     if provider not in NAMES:
         raise GatewayError("Nhà cung cấp không hợp lệ.",400)
-    cfg=configuration(provider)
-    if not cfg:
-        raise GatewayError("Sandbox chưa được cấu hình.",503)
+    if provider == "vnpay":
+        cfg, setup_error = _vnpay_configuration()
+        if not cfg:
+            raise GatewayError(setup_error, 503)
+    else:
+        cfg = configuration(provider)
+        if not cfg:
+            raise GatewayError("Sandbox chưa được cấu hình.", 503)
     # Check QR dependency before making a persistent reservation.
     if provider != "vnpay":
         import qrcode

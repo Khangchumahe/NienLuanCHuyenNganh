@@ -43,26 +43,6 @@ ensure_schema()
 static=db.parent/'static'
 assert seed_catalog(db,write_index_html=False,image_dir=static/'images/demo-products')['inserted']==150
 from app import app
-# Only inside this isolated E2E child process. No real merchant or network.
-from services import official_gateway as gateway
-gateway.configuration=lambda p: {"merchant":"MOCK" if p=="momo" else "123","key1":"fixture-key1","key2":"fixture-key2","callback":"https://merchant.example.test","frontend":"http://127.0.0.1:5517"} if p in ("momo","zalopay") else None
-fixture_amounts={}
-def fixture_gateway(provider,action,body):
-    if provider=="momo":
-        ident=body["orderId"]
-        if action=="create":
-            fixture_amounts[ident]=body["amount"]
-            return {**{k:body[k] for k in ("partnerCode","orderId","requestId","amount")},"resultCode":0,"payUrl":"https://test-payment.momo.vn/v2/gateway/pay?fixture=1","qrCodeUrl":"AURA-E2E-SYNTHETIC-NOT-SCANNABLE-PAYMENT"}
-        assert action=="query"
-        return {**{k:body[k] for k in ("partnerCode","orderId","requestId")},"resultCode":0,"amount":fixture_amounts[ident],"transId":901}
-    assert provider=="zalopay"
-    ident=body["app_trans_id"]
-    if action=="create":
-        fixture_amounts[ident]=body["amount"]
-        return {"return_code":1,"order_url":"https://sbgateway.zalopay.vn/pay?fixture=1"}
-    assert action=="query"
-    return {"return_code":1,"is_processing":False,"amount":fixture_amounts[ident],"zp_trans_id":902}
-gateway._post=fixture_gateway
 app.static_folder=str(static)
 @app.get('/api/e2e-ready')
 def e2e_ready():
@@ -90,7 +70,7 @@ def wait_ready(url, process, predicate, timeout=60):
     raise RuntimeError(f"Server not ready: {url}")
 
 def test_env(db, marker):
-    env = {k:v for k,v in os.environ.items() if not k.startswith(('AURA_GATEWAY_','AURA_MOMO_','AURA_ZALOPAY_'))}
+    env = {k:v for k,v in os.environ.items() if not k.startswith(('AURA_GATEWAY_','AURA_MOMO_','AURA_ZALOPAY_','AURA_VNPAY_'))}
     for key in list(env):
         if key in {"GOOGLE_API_KEY","GEMINI_API_KEY","FLASK_SECRET_KEY","SECRET_KEY",
                    "ZALOPAY_KEY1","ZALOPAY_KEY2","MOMO_ACCESS_KEY","MOMO_SECRET_KEY",
@@ -439,34 +419,26 @@ class Suite:
 
     def pay(self,p,sample,otp,status,code=None):
         methods=self.api(p,"/api/payment/test-cards")
-        fixture=next(x for x in methods["cards"]+methods["wallets"] if x["id"]==sample)
+        fixture=next(x for x in methods["cards"] if x["id"]==sample)
         p.get_by_label("Phương thức mẫu").select_option(sample)
-        if "phone" in fixture:
-            field=p.get_by_label("Số điện thoại ví mẫu",exact=True)
-            self.expect(field).to_have_value("")
-            field.fill(fixture["phone"])
+        number=p.get_by_label("Số thẻ mẫu",exact=True)
+        self.expect(number).to_have_value("")
+        number.fill(fixture["card_number"])
+        p.get_by_label("Ngày hết hạn",exact=True).fill("01/20" if code=="EXPIRED_CARD" else fixture["expiry_date"])
+        if fixture["category"]=="CREDIT":
+            p.get_by_label("CVV mẫu",exact=True).fill("999" if code=="INVALID_CVV" else fixture["cvv"])
         else:
-            number=p.get_by_label("Số thẻ mẫu",exact=True)
-            self.expect(number).to_have_value("")
-            number.fill(fixture["card_number"])
-            p.get_by_label("Ngày hết hạn",exact=True).fill("01/20" if code=="EXPIRED_CARD" else fixture["expiry_date"])
-            if fixture["category"]=="CREDIT":
-                p.get_by_label("CVV mẫu",exact=True).fill("999" if code=="INVALID_CVV" else fixture["cvv"])
-            else:
-                self.expect(p.get_by_label("CVV mẫu",exact=True)).to_have_count(0)
+            self.expect(p.get_by_label("CVV mẫu",exact=True)).to_have_count(0)
         p.get_by_label("OTP thử nghiệm",exact=True).fill(otp)
         with p.expect_response(lambda r:r.url==self.base+"/api/payment/process-card" and r.request.method=="POST") as pending:
-            p.get_by_role("button",name="Xác nhận thanh toán mô phỏng").click()
+            p.get_by_role("button",name="Xác nhận thanh toán",exact=True).click()
         response=pending.value
         assert response.status==status,response.status
         sent=response.request.post_data_json
         assert sent["otp"]==otp and "amount" not in sent
-        if "phone" in fixture:
-            assert sent["wallet_data"]=={"phone":fixture["phone"]} and "card_data" not in sent
-        else:
-            assert sent["card_data"]["card_number"]==fixture["card_number"].replace(" ","")
-            assert sent["card_data"]["expiry_date"]==("01/20" if code=="EXPIRED_CARD" else fixture["expiry_date"])
-            assert sent["card_data"]["cvv"]==("999" if code=="INVALID_CVV" else fixture["cvv"])
+        assert sent["card_data"]["card_number"]==fixture["card_number"].replace(" ","")
+        assert sent["card_data"]["expiry_date"]==("01/20" if code=="EXPIRED_CARD" else fixture["expiry_date"])
+        assert sent["card_data"]["cvv"]==("999" if code=="INVALID_CVV" else fixture["cvv"])
         body=response.json()
         assert re.search(r"#/order/[1-9]\d*$",p.url),p.url
         if code:
@@ -486,7 +458,7 @@ class Suite:
         self.login_api(p,email)
         order,variant,before=self.create_order(p)
         methods=self.api(p,"/api/payment/test-cards")
-        samples={x["id"]:x for x in methods["cards"]+methods["wallets"]}
+        samples={x["id"]:x for x in methods["cards"]}
         if negative:
             p.get_by_label("Phương thức mẫu").select_option(sample)
             p.get_by_label("Số thẻ mẫu",exact=True).fill("0000000000000000")
@@ -497,7 +469,7 @@ class Suite:
             def capture(r):
                 if r.url.endswith("/api/payment/process-card"):requests.append(r.url)
             p.on("request",capture)
-            p.get_by_role("button",name="Xác nhận thanh toán mô phỏng").click()
+            p.get_by_role("button",name="Xác nhận thanh toán",exact=True).click()
             self.expect(p.get_by_role("alert").filter(has_text="Số thẻ phải khớp")).to_be_visible()
             assert not requests
             assert self.stock(variant["id"])==before-1
@@ -519,7 +491,7 @@ class Suite:
         assert samples[sample].get("card_number",samples[sample].get("phone","not-present")) not in storage
         p.reload()
         self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
-        self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
+        self.expect(p.get_by_role("button",name="Xác nhận thanh toán",exact=True)).to_have_count(0)
         assert self.api(p,path)["payment"] is None
 
     def management_user(self,p,role):
@@ -819,29 +791,24 @@ class Suite:
         self.goto(p,"/product/"+str(pid))
         self.expect(add).to_have_attribute("aria-pressed","false")
 
-    def hosted_gateway_ui(self,provider):
+    def vnpay_setup_ui(self):
         p=self.new_page()
         self.login_api(p,self.register_api(p))
-        order,variant,before=self.create_order(p)
-        label="MoMo" if provider=="momo" else "ZaloPay"
+        order,_,_=self.create_order(p)
+        section=p.get_by_role("region",name="VNPay Sandbox")
+        button=section.get_by_role("button",name="Thanh toán VNPay Sandbox",exact=True)
+        self.expect(button).to_be_visible()
+        self.expect(button).to_be_disabled()
+        self.expect(section.get_by_text("APP_ENV=development",exact=False)).to_be_visible()
+        self.expect(p.get_by_role("button",name=re.compile("MoMo|ZaloPay",re.I))).to_have_count(0)
+        select=p.get_by_label("Phương thức mẫu")
+        self.expect(select).to_be_visible()
+        options=select.locator("option").all_text_contents()
+        assert not any(re.search(r"ví|momo|zalopay",option,re.I) for option in options)
         path="/api/payment/gateway/"+str(order["order_id"])
-        section=p.get_by_role("region",name="Cổng thanh toán sandbox chính thức")
-        self.expect(section.get_by_role("button",name="Tạo QR / thanh toán "+label+" Sandbox",exact=True)).to_be_visible()
-        p.once("dialog",lambda d:d.accept())
-        self.click_response(p,path+"/start",section.get_by_role("button",name="Tạo QR / thanh toán "+label+" Sandbox",exact=True),200)
-        qr=section.get_by_role("img",name="QR thanh toán sandbox "+label,exact=True)
-        self.expect(qr).to_be_visible()
-        self.expect(qr).to_have_attribute("src",re.compile(r"^data:image/svg\+xml;base64,"))
-        assert qr.evaluate("(img) => img.complete && img.naturalWidth > 0")
-        url="https://test-payment.momo.vn/v2/gateway/pay?fixture=1" if provider=="momo" else "https://sbgateway.zalopay.vn/pay?fixture=1"
-        self.expect(section.get_by_role("link",name="Chuyển đến "+label+" Sandbox",exact=True)).to_have_attribute("href",url)
-        self.expect(p.get_by_role("button",name="Xác nhận thanh toán mô phỏng",exact=True)).to_have_count(0)
-        self.expect(p.get_by_text("Trạng thái: PENDING_PAYMENT",exact=True)).to_be_visible()
-        p.reload()
-        self.expect(qr).to_be_visible()
-        self.click_response(p,path+"/reconcile",section.get_by_role("button",name="Kiểm tra kết quả sandbox",exact=True),200)
-        self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
-        assert self.stock(variant["id"])==before-1
+        p.route("**"+path,lambda route:route.fulfill(json={"success":True,"available":["vnpay"],"gateway":None}))
+        section.get_by_role("button",name="Tải lại trạng thái VNPay").click()
+        self.expect(button).to_be_enabled()
 
     def checkout_navigation_resume(self):
         p=self.new_page()
@@ -948,7 +915,7 @@ class Suite:
         assert other.request.get(path).status==404
         self.goto(other,"/order/"+str(order["order_id"]))
         self.expect(other.get_by_role("alert")).to_contain_text("Không tìm thấy")
-        self.expect(other.get_by_role("button",name="Xác nhận thanh toán mô phỏng")).to_have_count(0)
+        self.expect(other.get_by_role("button",name="Xác nhận thanh toán",exact=True)).to_have_count(0)
         self.page=p
         p.once("dialog",lambda d:d.accept())
         self.click_response(p,path+"/cancel",p.get_by_role("button",name="Hủy đơn chờ thanh toán"),200)
@@ -1003,13 +970,10 @@ def main():
                                 ("cart",suite.cart),
                                 ("credit_otp_decline_success",lambda:suite.payment("visa_success",True)),
                                 ("atm_success",lambda:suite.payment("napas_ncb_success")),
-                                ("zalopay_wallet_success",lambda:suite.payment("zalopay_wallet")),
-                                ("momo_wallet_success",lambda:suite.payment("momo_wallet")),
                                 ("owner_cancel_restore",suite.cancel_and_owner),
                                 ("customer_order_history",suite.customer_order_history),
                                 ("checkout_navigation_resume",suite.checkout_navigation_resume),
-                                ("momo_hosted_gateway_mock",lambda:suite.hosted_gateway_ui("momo")),
-                                ("zalopay_hosted_gateway_mock",lambda:suite.hosted_gateway_ui("zalopay")),
+                                ("vnpay_setup_ui",suite.vnpay_setup_ui),
                                 ("customer_favorites",suite.customer_favorites),
                                 ("customer_reviews",suite.customer_reviews),
                                 ("admin_dashboard_system",suite.admin_dashboard_system),
@@ -1032,12 +996,12 @@ def main():
     except (OSError,subprocess.SubprocessError):
         commit=None
     report={"protocol":"aura-browser-e2e-v1","git_commit":commit,"headed":args.headed,"utc":datetime.now(timezone.utc).isoformat(),
-            "mode":"rules","official_gateway_transport":"synthetic fixtures, no network","database":"fresh temporary seeded catalog","seconds":round(time.monotonic()-started,3),
+            "mode":"rules","official_gateway_transport":"frontend configuration fixture, no network","database":"fresh temporary seeded catalog","seconds":round(time.monotonic()-started,3),
             "passed":sum(r["status"]=="PASS" for r in results),"failed":sum(r["status"]=="FAIL" for r in results),
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==20 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==17 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

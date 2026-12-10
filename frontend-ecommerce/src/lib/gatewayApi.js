@@ -21,13 +21,15 @@ export function sandboxUrl(provider, value) {
 }
 export function gatewayView(data){
   if(!Array.isArray(data?.available)||data.available.some(p=>!providers.includes(p)))throw Error('Danh sách sandbox không hợp lệ.');
+  const base = {available: data.available, vnpay_setup_error:
+    typeof data.vnpay_setup_error === 'string' ? data.vnpay_setup_error : null};
   const g=data.gateway;
-  if(g===null)return {available:data.available,gateway:null};
+  if(g===null)return {...base,gateway:null};
   if(!g||!providers.includes(g.provider)||!['CREATING','OPEN','UNKNOWN','VERIFIED','FAILED'].includes(g.state)||!Number.isSafeInteger(g.amount)||g.amount<=0)throw Error('Giao dịch sandbox không hợp lệ.');
   const url=g.pay_url?sandboxUrl(g.provider,g.pay_url):null;
   if(g.pay_url&&!url)throw Error('URL không thuộc sandbox chính thức.');
   const qr=typeof g.qr_image==='string'&&g.qr_image.length<1000000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(g.qr_image)?g.qr_image:null;
-  return {available:data.available,gateway:{provider:g.provider,state:g.state,amount:g.amount,pay_url:url,qr_image:qr}};
+  return {...base,gateway:{provider:g.provider,state:g.state,amount:g.amount,pay_url:url,qr_image:qr}};
 }
 export const readGateway=(id,options={})=>api('/api/payment/gateway/'+id,options).then(gatewayView);
 export const startGateway=(id,provider,csrfToken,options={})=>{

@@ -188,3 +188,31 @@ def test_vnpay_migration_preserves_existing_official_attempt():
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         with pytest.raises(sqlite3.IntegrityError, match="requires provider reconciliation"):
             conn.execute("UPDATE orders SET status='CANCELLED' WHERE id=1")
+
+
+def test_vnpay_placeholder_is_explained_and_never_offered(monkeypatch):
+    for key, value in {
+        "APP_ENV": "development", "AURA_GATEWAY_ENABLED": "1",
+        "AURA_GATEWAY_CALLBACK_BASE": "https://ten-mien-test-cua-ban",
+        "AURA_VNPAY_TMN_CODE": MERCHANT, "AURA_VNPAY_HASH_SECRET": SECRET,
+    }.items():
+        monkeypatch.setenv(key, value)
+    client, uid = _customer()
+    from test_customer_payment_resume import _order
+    order, _, _ = _order(uid)
+    path = f"/api/payment/gateway/{order['order_id']}"
+    state = client.get(path).json
+    assert "vnpay" not in state["available"]
+    assert "AURA_GATEWAY_CALLBACK_BASE" in state["vnpay_setup_error"]
+    assert SECRET not in str(state)
+    result = client.post(path + "/start", json={"provider": "vnpay"}, headers=CSRF)
+    assert result.status_code == 503
+    assert result.json["error"] == state["vnpay_setup_error"]
+
+
+def test_vnpay_old_return_origin_requires_reconciliation(started, monkeypatch):
+    client, _, order_id, _, _, _, _ = started
+    monkeypatch.setenv("AURA_GATEWAY_CALLBACK_BASE", "https://new-tunnel.example.test")
+    attempt = client.get(f"/api/payment/gateway/{order_id}").json["gateway"]
+    assert (attempt["state"], attempt["pay_url"]) == ("UNKNOWN", None)
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"

@@ -1,4 +1,4 @@
-// Local payment simulator only. Manual entry is restricted to known test-card / wallet identities.
+// Local payment simulator only. Manual entry is restricted to known test-card identities.
 import { CheckoutError } from './checkoutApi.js';
 const isCode=v=>typeof v==='string'&&/^TRX-[A-F0-9]{10}$/.test(v);
 const positive=n=>Number.isSafeInteger(n)&&n>0;
@@ -14,12 +14,10 @@ export function pendingPaymentIssue(data){
   return 'Đơn chưa có giao dịch PENDING hợp lệ hoặc số tiền không khớp. Đọc lại đơn; nếu vẫn lỗi, kiểm tra dữ liệu giao dịch ở backend. Không tạo hoặc đoán mã giao dịch.';
 }
 export function normalizeSamples(data){
-  if(!Array.isArray(data?.cards)||!Array.isArray(data?.wallets))throw new CheckoutError('Danh sách phương thức mẫu không hợp lệ.');
+  if(!Array.isArray(data?.cards))throw new CheckoutError('Danh sách phương thức mẫu không hợp lệ.');
   const cards=data.cards.filter(c=>c&&str(c.id)&&['CREDIT','ATM'].includes(c.category)&&str(c.brand)&&str(c.card_number)&&str(c.expiry_date)&&typeof c.cvv==='string'&&str(c.otp)).map(c=>({id:c.id,type:c.category,label:c.brand+' · '+(c.issuer||'Thẻ mẫu'),description:typeof c.description==='string'?c.description:'',behavior:c.behavior,number:c.card_number,holder:typeof c.card_holder==='string'?c.card_holder:'',expiry:c.expiry_date,cvv:c.cvv,otp:c.otp}));
-  const wallets=data.wallets.filter(w=>w&&str(w.id)&&str(w.name)&&str(w.phone)&&str(w.otp)).map(w=>({id:w.id,type:'WALLET',label:w.name,description:'Ví mẫu mô phỏng',behavior:w.behavior,phone:w.phone,otp:w.otp}));
-  const samples=[...cards,...wallets];
-  if(!samples.length||new Set(samples.map(s=>s.id)).size!==samples.length)throw new CheckoutError('Không có phương thức mẫu hợp lệ.');
-  return samples;
+  if(!cards.length||new Set(cards.map(card=>card.id)).size!==cards.length)throw new CheckoutError('Không có thẻ mẫu hợp lệ.');
+  return cards;
 }
 async function request(path,{body,csrfToken,fetcher=fetch,signal}={}){
   if(body!==undefined&&!str(csrfToken))throw new CheckoutError('Thiếu CSRF token.');
@@ -39,20 +37,15 @@ export function paymentBody(data,samples,selectedId,otp){
   const p=pendingPayment(data);
   if(!p)throw new CheckoutError('Không xác nhận được giao dịch đang chờ thanh toán.');
   const sample=samples.find(s=>s.id===selectedId);
-  if(!sample||!['CREDIT','ATM','WALLET'].includes(sample.type))throw new CheckoutError('Chọn phương thức mẫu do backend cung cấp.');
+  if(!sample||!['CREDIT','ATM'].includes(sample.type))throw new CheckoutError('Chọn phương thức mẫu do backend cung cấp.');
   if(typeof otp!=='string'||!/^\d{6}$/.test(otp))throw new CheckoutError('OTP mẫu phải gồm 6 chữ số.');
-  return {transaction_code:p.transactionCode,payment_type:sample.type,otp,...(sample.type==='WALLET'?{wallet_data:{phone:sample.phone}}:{card_data:{card_number:sample.number,expiry_date:sample.expiry,cvv:sample.cvv}})};
+  return {transaction_code:p.transactionCode,payment_type:sample.type,otp,card_data:{card_number:sample.number,expiry_date:sample.expiry,cvv:sample.cvv}};
 }
-// Manual form: do not send unknown card numbers or phone numbers to Flask.
+// Manual form: do not send unknown card numbers to Flask.
 const digits=v=>typeof v==='string'?v.replace(/[\s-]/g,''):'';
 export function enteredPaymentBody(data,samples,selectedId,fields){
   const base=paymentBody(data,samples,selectedId,fields?.otp);
   const sample=samples.find(s=>s.id===selectedId);
-  if(sample.type==='WALLET'){
-    const phone=typeof fields.phone==='string'?fields.phone.trim():'';
-    if(phone!==sample.phone)throw new CheckoutError('Chỉ nhập số điện thoại ví mẫu đang chọn. Không gửi số điện thoại thật.');
-    return {...base,wallet_data:{phone}};
-  }
   const number=digits(fields.number);
   if(!/^\d{12,19}$/.test(number)||number!==digits(sample.number))throw new CheckoutError('Số thẻ phải khớp thẻ thử nghiệm đang chọn. Không gửi thông tin thẻ thật.');
   const expiry=typeof fields.expiry==='string'?fields.expiry.trim():'';
