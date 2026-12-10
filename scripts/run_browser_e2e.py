@@ -928,7 +928,6 @@ class Suite:
         p.route("**"+path+"/reconcile",reconcile)
         with p.expect_request(lambda req:req.url.endswith(path+"/reconcile")):
             p.goto(p.url+"?vnpay_return=1")
-            p.reload()
             self.expect(p.get_by_role("link",name="Mở lại trang VNPay")).to_have_count(0)
         self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
         self.expect(p.get_by_text("Đơn hàng đã thanh toán thành công.",exact=True)).to_be_visible()

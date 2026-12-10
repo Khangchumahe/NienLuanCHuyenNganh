@@ -392,6 +392,10 @@ def _settle(row, amount, transaction_id, *, failed=False):
                 if current["state"] != state or current["provider_transaction_id"] != provider_id:
                     raise GatewayError("Kết quả sandbox xung đột. Cần đối soát thủ công.")
                 return False
+            local_return_id = current["local_return_transaction_id"]
+            if local_return_id is not None and (failed or transaction_id != local_return_id):
+                logger.warning("Conflicting VNPay result for verified local return on order %s", row["order_id"])
+                raise GatewayError("Kết quả VNPay xung đột với xác nhận đã nhận. Cần đối soát thủ công.")
             conn.execute("UPDATE gateway_attempts SET state=?,provider_transaction_id=? WHERE order_id=?",
                          (state, provider_id, row["order_id"]))
             payment = conn.execute("UPDATE payments SET status=? WHERE transaction_code=? AND status='PENDING' AND amount=?",
@@ -433,6 +437,25 @@ def _vnpay_result(row, data, *, query=False):
     return "UNKNOWN", False
 
 
+def _record_local_vnpay_return(row, transaction_id):
+    """Retain verified evidence for the authenticated order check."""
+    if transaction_id is None or transaction_id <= 0:
+        raise GatewayError("Thiếu mã giao dịch thành công từ VNPay.", 422)
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        current = _attempt(conn, row["order_id"])
+        if not current or current["provider_order_id"] != row["provider_order_id"]:
+            raise GatewayError("Giao dịch VNPay đã được thay thế. Cần đối soát thủ công.")
+        existing = current["local_return_transaction_id"]
+        if (current["state"] == "FAILED"
+                or (current["state"] == "VERIFIED" and current["provider_transaction_id"] != str(transaction_id))
+                or (existing is not None and existing != transaction_id)):
+            raise GatewayError("Kết quả VNPay xung đột với giao dịch đã lưu. Cần đối soát thủ công.")
+        if current["state"] != "VERIFIED" and existing is None:
+            conn.execute("UPDATE gateway_attempts SET local_return_transaction_id=? WHERE order_id=?",
+                         (transaction_id, row["order_id"]))
+
+
 def vnpay_callback(params, *, settle):
     cfg = configuration("vnpay")
     if not cfg:
@@ -450,9 +473,10 @@ def vnpay_callback(params, *, settle):
     if not settle:
         if vnpay.numeric(params.get("vnp_Amount"), 12) != row["amount"] * 100:
             raise GatewayError("Số tiền VNPay không khớp với đơn.", 422)
-        confirmation = ("?vnpay_return=1"
-                        if params.get("vnp_ResponseCode") == params.get("vnp_TransactionStatus") == "00"
-                        else "")
+        successful_return = params.get("vnp_ResponseCode") == params.get("vnp_TransactionStatus") == "00"
+        if cfg["local"] and successful_return:
+            _record_local_vnpay_return(row, vnpay.numeric(params.get("vnp_TransactionNo"), 15))
+        confirmation = "?vnpay_return=1" if successful_return else ""
         return cfg["frontend"] + "/#/order/" + str(row["order_id"]) + confirmation
     return _vnpay_result(dict(row), params)
 
@@ -472,6 +496,9 @@ def reconcile(order_id,uid):
     if not cfg or cfg["merchant"]!=row["merchant_id"]:
         raise GatewayError("Thiếu cấu hình merchant ban đầu để đối soát.",503)
     if provider == "vnpay":
+        if cfg["local"] and row["local_return_transaction_id"] is not None:
+            _settle(row, row["amount"], row["local_return_transaction_id"])
+            return {"verified": True}
         payload = vnpay.query_payload(cfg, row["provider_order_id"], row["provider_created_at"])
         result = _post(provider, "query", payload)
         response_code = vnpay.code(result.get("vnp_ResponseCode"))

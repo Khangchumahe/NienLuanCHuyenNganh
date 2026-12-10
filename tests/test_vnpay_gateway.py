@@ -445,3 +445,51 @@ def test_vnpay_query99_logs_only_short_safe_error_and_leaves_order_pending(
     assert diagnostics["signature_length"] is None
     if logged_message is None:
         assert provider_message not in record.message
+
+
+@pytest.mark.parametrize("started", [True], indirect=True, ids=["local-return"])
+def test_local_signed_success_confirms_order_when_querydr_is_unavailable(started, monkeypatch):
+    client, public, order_id, variant, before, callback, _ = started
+    path = f"/api/payment/gateway/{order_id}/reconcile"
+    queries = []
+
+    def unavailable(*args):
+        queries.append(args)
+        return {"vnp_ResponseCode": "99", "vnp_Message": "Unexpected error"}
+
+    monkeypatch.setattr(gateway, "_post", unavailable)
+    assert client.post(path, json={}, headers=CSRF).status_code == 502
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+
+    assert public.head(RETURN, query_string=_sign_pay(callback)).status_code == 405
+    assert public.get(RETURN, query_string=callback).status_code == 403
+    assert public.get(RETURN, query_string=_sign_pay({**callback, "vnp_Amount": "100"})).status_code == 422
+    assert public.get(RETURN, query_string=_sign_pay({**callback, "vnp_TransactionNo": "0"})).status_code == 422
+    unsuccessful = _sign_pay({**callback, "vnp_ResponseCode": "24", "vnp_TransactionStatus": "02"})
+    assert public.get(RETURN, query_string=unsuccessful).status_code == 303
+    assert client.post(path, json={}, headers=CSRF).status_code == 502
+
+    returned = public.get(RETURN, query_string=_sign_pay(callback))
+    assert returned.status_code == 303
+    assert returned.location.endswith(f"/#/order/{order_id}?vnpay_return=1")
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    assert _stock(variant) == before - 1
+    assert public.get(IPN, query_string=unsuccessful).json["RspCode"] == "99"
+    other, _ = _customer()
+    assert other.post(path, json={}, headers=CSRF).status_code == 404
+    assert client.post(path, json={}).status_code == 403
+
+    assert client.post(path, json={}, headers=CSRF).json["verified"] is True
+    assert client.post(path, json={}, headers=CSRF).json["verified"] is True
+    assert len(queries) == 2
+    assert _order_state(client, order_id) == "PAID"
+    assert _stock(variant) == before - 1
+    assert public.get(IPN, query_string=_sign_pay(callback)).json["RspCode"] == "02"
+
+
+def test_public_signed_return_does_not_settle_without_verified_query_or_ipn(started, monkeypatch):
+    client, public, order_id, _, _, callback, _ = started
+    monkeypatch.setattr(gateway, "_post", lambda *_: {"vnp_ResponseCode": "99"})
+    assert public.get(RETURN, query_string=_sign_pay(callback)).status_code == 303
+    assert client.post(f"/api/payment/gateway/{order_id}/reconcile", json={}, headers=CSRF).status_code == 502
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"

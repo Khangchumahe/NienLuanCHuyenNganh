@@ -94,6 +94,8 @@ def register_gateway_routes(app, require_login, require_customer_payment, refres
 
     @app.get(vnpay.RETURN_PATH)
     def vnpay_return():
+        if request.method != "GET":
+            return "", 405, {"Allow": "GET"}
         try:
             location = gateway.vnpay_callback(vnpay_args(), settle=False)
         except gateway.GatewayError as exc:

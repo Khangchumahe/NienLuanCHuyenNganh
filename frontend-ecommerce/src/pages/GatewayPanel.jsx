@@ -22,7 +22,7 @@ export default function GatewayPanel({order, returningFromVNPay, csrfToken, auth
       .then(data => { if (active) setState({data}); })
       .catch(error => { if (active) setState({error: error.message}); });
     return () => { active = false; controller.abort(); };
-  }, [id]);
+  }, [id, returningFromVNPay]);
 
   const current = state;
   const gateway = current?.data?.gateway;
