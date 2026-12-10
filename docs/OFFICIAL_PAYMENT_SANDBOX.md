@@ -13,7 +13,7 @@ Trang thanh toán mở ở tab riêng. Nếu VNPay cho phép Return URL localhos
 
 ### Khi đơn vẫn chờ vì lỗi chữ ký QueryDR
 
-Trên đúng đơn, bấm **Kiểm tra thanh toán** rồi tìm dòng `VNPay QueryDR diagnostics:` ở terminal Flask. Dòng này chỉ chứa mã kết quả, kiểu các trường và kết quả so khớp. Nó không ghi khóa, chữ ký, mã giao dịch hoặc dữ liệu thẻ. Có thể chia sẻ riêng dòng này để xác định định dạng phản hồi.
+Trên đúng đơn, bấm **Kiểm tra thanh toán** rồi tìm dòng `VNPay QueryDR diagnostics:` ở terminal Flask. Dòng này chứa mã kết quả, kiểu các trường và kết quả so khớp. Với mã 99, có thể có thêm mô tả lỗi ngắn của VNPay nếu vượt qua bộ lọc. Dòng này không ghi khóa, chữ ký, mã giao dịch hoặc dữ liệu thẻ. Có thể chia sẻ riêng dòng này để xác định định dạng phản hồi.
 
 ## VNPay Sandbox
 

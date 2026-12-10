@@ -475,8 +475,17 @@ def reconcile(order_id,uid):
         payload = vnpay.query_payload(cfg, row["provider_order_id"], row["provider_created_at"])
         result = _post(provider, "query", payload)
         response_code = vnpay.code(result.get("vnp_ResponseCode"))
-        if not vnpay.verify_query(result, cfg["secret"]):
-            diagnostics = vnpay.query_diagnostics(result, cfg["merchant"], row["provider_order_id"], row["amount"])
+        if response_code == "99" or not vnpay.verify_query(result, cfg["secret"]):
+            provider_message = None
+            if response_code == "99":
+                provider_message = vnpay.query_error_message(result.get("vnp_Message"), (
+                    cfg["secret"], cfg["merchant"], row["provider_order_id"],
+                    payload["vnp_RequestId"], payload["vnp_SecureHash"], result.get("vnp_SecureHash"),
+                ))
+            diagnostics = vnpay.query_diagnostics(
+                result, cfg["merchant"], row["provider_order_id"], row["amount"],
+                provider_message=provider_message,
+            )
             logger.warning("VNPay QueryDR diagnostics: %s", json.dumps(diagnostics, separators=(",", ":")))
             error_codes = {
                 "02": "VNPay chưa chấp nhận mã merchant (02).",
@@ -484,6 +493,7 @@ def reconcile(order_id,uid):
                 "91": "VNPay báo chưa tìm thấy giao dịch (91).",
                 "94": "VNPay báo yêu cầu đối soát trùng (94).",
                 "97": "VNPay từ chối chữ ký của yêu cầu đối soát (97).",
+                "99": "VNPay Sandbox báo lỗi đối soát (99). Chưa xác nhận được trạng thái giao dịch.",
             }
             message = error_codes.get(response_code) if isinstance(response_code, str) else None
             if not message:

@@ -112,7 +112,21 @@ def query_amount(value):
     return numeric(value, 12)
 
 
-def query_diagnostics(params, merchant, reference, amount):
+def query_error_message(value, private_values):
+    """Allow short prose, not echoed requests or identifiers, in Flask logs."""
+    if not isinstance(value, str) or not value or len(value) > 180:
+        return None
+    message = " ".join(value.split())
+    if not message or not all(char.isalpha() or char.isdecimal() or char in " .,:;?!()-" for char in message):
+        return None
+    if any(str(private).casefold() in message.casefold() for private in private_values if private):
+        return None
+    if re.search(r"[a-zA-Z0-9]{24,}|\d(?:[ .-]*\d){3,}", message):
+        return None
+    return message
+
+
+def query_diagnostics(params, merchant, reference, amount, *, provider_message=None):
     """Report response shape without logging any key, signature, or identifier."""
     signature = params.get("vnp_SecureHash")
     fields = QUERY_RESPONSE_FIELDS + PROMOTION_FIELDS
@@ -124,6 +138,7 @@ def query_diagnostics(params, merchant, reference, amount):
 
     return {
         "response_code": safe_code("vnp_ResponseCode"),
+        "provider_message": provider_message,
         "transaction_status": safe_code("vnp_TransactionStatus"),
         "signature_length": len(signature) if isinstance(signature, str) else None,
         "signature_hex": bool(isinstance(signature, str) and re.fullmatch(r"[0-9a-fA-F]{128}", signature)),

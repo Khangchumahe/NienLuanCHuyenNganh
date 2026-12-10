@@ -414,3 +414,34 @@ def test_vnpay_signature_failure_logs_only_sanitized_diagnostics(started, monkey
     assert all(value not in record.message for value in [
         SECRET, MERCHANT, callback["vnp_TxnRef"], sent_signature, private_message,
     ])
+
+
+@pytest.mark.parametrize(("provider_message", "logged_message"), [
+    ("Other error", "Other error"),
+    ("System temporarily unavailable.", "System temporarily unavailable."),
+    ("Số thẻ 1234 5678 1234 5678", None),
+    (f"Merchant {MERCHANT} is disabled", None),
+    (f"Secret {SECRET}", None),
+    ("Request https://example.com", None),
+])
+def test_vnpay_query99_logs_only_short_safe_error_and_leaves_order_pending(
+    started, monkeypatch, caplog, provider_message, logged_message,
+):
+    import json
+
+    client, _, order_id, variant, before, _, _ = started
+    monkeypatch.setattr(gateway, "_post", lambda *args: {
+        "vnp_ResponseCode": "99", "vnp_Message": provider_message,
+    })
+    response = client.post(f"/api/payment/gateway/{order_id}/reconcile", json={}, headers=CSRF)
+    assert response.status_code == 502
+    assert "đối soát (99)" in response.json["error"]
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    assert _stock(variant) == before - 1
+    record = next(r for r in caplog.records if "VNPay QueryDR diagnostics:" in r.message)
+    diagnostics = json.loads(record.message.partition(": ")[2])
+    assert diagnostics["response_code"] == "99"
+    assert diagnostics["provider_message"] == logged_message
+    assert diagnostics["signature_length"] is None
+    if logged_message is None:
+        assert provider_message not in record.message
