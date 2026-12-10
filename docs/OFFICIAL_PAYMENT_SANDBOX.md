@@ -11,6 +11,10 @@ Trong `.env` của Flask, dùng `APP_ENV=development`, `AURA_GATEWAY_ENABLED=1`,
 
 Trang thanh toán mở ở tab riêng. Nếu VNPay cho phép Return URL localhost, Flask nhận phản hồi ở `http://127.0.0.1:5000/payment/gateway/return/vnpay` và đưa trình duyệt về đơn hàng. Sau khi Return có chữ ký hợp lệ và mã thành công, React tự gọi QueryDR để xác nhận. Trong lúc này giao diện chỉ hiển thị trạng thái chờ xác nhận và nút kiểm tra thanh toán. Nếu VNPay không quay về, mở lại tab đơn hàng AURA. Khi tab hiển thị, React tự gọi Flask đối soát với VNPay qua QueryDR, tối đa 10 lần trong mỗi đợt kiểm tra. Nút **Kiểm tra kết quả sandbox** vẫn dùng được. Nút **Hủy đơn** trên đơn chờ thanh toán sẽ hỏi VNPay trước. Nếu giao dịch đã thành công, đơn chuyển sang `PAID`. Nếu VNPay xác nhận thất bại, đơn chuyển sang `CANCELLED` và hàng được hoàn kho. Flask chỉ ghi `PAID` sau khi xác thực kết quả thành công từ VNPay. Chưa xác minh khả năng VNPay chấp nhận Return URL localhost với merchant cụ thể.
 
+### Khi đơn vẫn chờ vì lỗi chữ ký QueryDR
+
+Trên đúng đơn, bấm **Kiểm tra thanh toán** rồi tìm dòng `VNPay QueryDR diagnostics:` ở terminal Flask. Dòng này chỉ chứa mã kết quả, kiểu các trường và kết quả so khớp. Nó không ghi khóa, chữ ký, mã giao dịch hoặc dữ liệu thẻ. Có thể chia sẻ riêng dòng này để xác định định dạng phản hồi.
+
 ## VNPay Sandbox
 
 VNPay luôn hiển thị trên trang chi tiết đơn chờ thanh toán của React. Sau khi IPN hoặc QueryDR xác nhận giao dịch thất bại, khách có thể chọn **Thử lại VNPay** ngay trên đơn đó. Hệ thống kiểm tra tồn kho, giữ hàng và tạo mã giao dịch VNPay mới. Nếu VNPay vẫn đang xử lý hoặc truy vấn chưa có kết luận, khách dùng **Kiểm tra kết quả sandbox** để tránh thanh toán trùng. Nếu nút bị khóa, đọc thông báo ngay bên dưới, cập nhật `.env` của Flask rồi khởi động lại Flask. React chỉ cung cấp VNPay và thẻ mô phỏng cho giao dịch mới. Những đơn đã mở giao dịch MoMo hoặc ZaloPay vẫn có thể đối soát.

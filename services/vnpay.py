@@ -89,13 +89,49 @@ def query_payload(cfg, reference, created):
 
 def verify_query(params, secret):
     signature = params.get("vnp_SecureHash")
-    # The PAY spec omits the last two fields in its older response format.
-    # Only accept that format when the provider supplies neither promotion field.
     fields = QUERY_RESPONSE_FIELDS + PROMOTION_FIELDS
-    if matches(signature, digest(secret, pipe_message(params, fields))):
-        return True
-    return (all(params.get(key) in (None, "") for key in PROMOTION_FIELDS)
-            and matches(signature, digest(secret, pipe_message(params, QUERY_RESPONSE_FIELDS))))
+    field_orders = [fields]
+    # The PAY spec omits optional promotion fields in its older response format.
+    if all(params.get(key) in (None, "") for key in PROMOTION_FIELDS):
+        field_orders.append(QUERY_RESPONSE_FIELDS)
+
+    candidates = [params]
+    amount = params.get("vnp_Amount")
+    integer_amount = query_amount(amount)
+    if isinstance(amount, str) and "." in amount and integer_amount is not None:
+        # An exact whole-number decimal and its integer form describe the
+        # same amount in units of VND × 100. Let the provider HMAC decide.
+        candidates.append({**params, "vnp_Amount": str(integer_amount)})
+    return any(matches(signature, digest(secret, pipe_message(candidate, order)))
+               for candidate in candidates for order in field_orders)
+
+
+def query_amount(value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}\.0{1,12}", value):
+        return int(value.split(".", 1)[0])
+    return numeric(value, 12)
+
+
+def query_diagnostics(params, merchant, reference, amount):
+    """Report response shape without logging any key, signature, or identifier."""
+    signature = params.get("vnp_SecureHash")
+    fields = QUERY_RESPONSE_FIELDS + PROMOTION_FIELDS
+    amount_value = query_amount(params.get("vnp_Amount"))
+
+    def safe_code(key):
+        value = code(params.get(key))
+        return value if isinstance(value, str) and re.fullmatch(r"[0-9]{2}", value) else None
+
+    return {
+        "response_code": safe_code("vnp_ResponseCode"),
+        "transaction_status": safe_code("vnp_TransactionStatus"),
+        "signature_length": len(signature) if isinstance(signature, str) else None,
+        "signature_hex": bool(isinstance(signature, str) and re.fullmatch(r"[0-9a-fA-F]{128}", signature)),
+        "merchant_matches": params.get("vnp_TmnCode") == merchant,
+        "reference_matches": params.get("vnp_TxnRef") == reference,
+        "amount_matches": amount_value == amount * 100,
+        "fields": {key: type(params[key]).__name__ for key in fields if key in params},
+    }
 
 
 def numeric(value, max_length):

@@ -358,3 +358,59 @@ def test_vnpay_rejected_request_does_not_confirm_payment(started, monkeypatch):
     assert response.status_code == 502
     assert "(97)" in response.json["error"]
     assert _order_state(client, order_id) == "PENDING_PAYMENT"
+
+
+@pytest.mark.parametrize("signed_amount", ["raw-decimal", "integer"])
+def test_vnpay_query_preserves_and_verifies_whole_decimal_amount(started, monkeypatch, signed_amount):
+    import json
+    from services import vnpay
+
+    client, _, order_id, variant, before, callback, _ = started
+    exact_decimal = callback["vnp_Amount"] + ".00"
+    signed = {
+        "vnp_ResponseId": "1", "vnp_Command": "querydr", "vnp_ResponseCode": "00",
+        "vnp_Message": "Success", "vnp_TmnCode": MERCHANT, "vnp_TxnRef": callback["vnp_TxnRef"],
+        "vnp_Amount": exact_decimal if signed_amount == "raw-decimal" else callback["vnp_Amount"],
+        "vnp_BankCode": "NCB", "vnp_TransactionNo": callback["vnp_TransactionNo"],
+        "vnp_TransactionType": "01", "vnp_TransactionStatus": "00", "vnp_OrderInfo": "Test",
+    }
+    digest = _digest(vnpay.pipe_message(signed, vnpay.QUERY_RESPONSE_FIELDS))
+    wire = json.dumps({**signed, "vnp_Amount": "AMOUNT", "vnp_SecureHash": digest})
+    wire = wire.replace('"AMOUNT"', exact_decimal).encode()
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def read(self, _size):
+            return wire
+
+        def open(self, request, *, timeout):
+            assert request.full_url == vnpay.QUERY_URL
+            return self
+
+    monkeypatch.setattr(gateway, "build_opener", lambda *_: Response())
+    result = client.post(f"/api/payment/gateway/{order_id}/reconcile", json={}, headers=CSRF)
+    assert result.json["verified"] is True
+    assert _order_state(client, order_id) == "PAID"
+    assert _stock(variant) == before - 1
+
+
+def test_vnpay_signature_failure_logs_only_sanitized_diagnostics(started, monkeypatch, caplog):
+    client, _, order_id, _, _, callback, _ = started
+    sent_signature = "a" * 128
+    private_message = "private details"
+    reply = {**callback, "vnp_Message": private_message, "vnp_SecureHash": sent_signature}
+    monkeypatch.setattr(gateway, "_post", lambda *args: reply)
+    response = client.post(f"/api/payment/gateway/{order_id}/reconcile", json={}, headers=CSRF)
+    assert response.status_code == 502
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    record = next(r for r in caplog.records if "VNPay QueryDR diagnostics:" in r.message)
+    assert '"signature_length":128' in record.message
+    assert '"reference_matches":true' in record.message
+    assert all(value not in record.message for value in [
+        SECRET, MERCHANT, callback["vnp_TxnRef"], sent_signature, private_message,
+    ])

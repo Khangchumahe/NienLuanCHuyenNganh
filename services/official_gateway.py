@@ -138,7 +138,8 @@ def _post(provider, action, payload):
             raw=response.read(262145)
         if len(raw)>262144:
             raise ValueError("oversize")
-        result=json.loads(raw)
+        # Preserve VNPay's decimal token exactly for response HMAC verification.
+        result = json.loads(raw, parse_float=str) if provider == "vnpay" else json.loads(raw)
         if not isinstance(result,dict):
             raise ValueError("not object")
         return result
@@ -412,7 +413,8 @@ def _settle(row, amount, transaction_id, *, failed=False):
 
 
 def _vnpay_result(row, data, *, query=False):
-    amount = vnpay.numeric(data.get("vnp_Amount"), 12)
+    value = data.get("vnp_Amount")
+    amount = vnpay.query_amount(value) if query else vnpay.numeric(value, 12)
     if amount != row["amount"] * 100:
         raise GatewayError("Số tiền VNPay không khớp với đơn.", 422)
     transaction_id = vnpay.numeric(data.get("vnp_TransactionNo"), 15)
@@ -474,6 +476,8 @@ def reconcile(order_id,uid):
         result = _post(provider, "query", payload)
         response_code = vnpay.code(result.get("vnp_ResponseCode"))
         if not vnpay.verify_query(result, cfg["secret"]):
+            diagnostics = vnpay.query_diagnostics(result, cfg["merchant"], row["provider_order_id"], row["amount"])
+            logger.warning("VNPay QueryDR diagnostics: %s", json.dumps(diagnostics, separators=(",", ":")))
             error_codes = {
                 "02": "VNPay chưa chấp nhận mã merchant (02).",
                 "03": "VNPay từ chối định dạng yêu cầu đối soát (03).",
@@ -482,7 +486,11 @@ def reconcile(order_id,uid):
                 "97": "VNPay từ chối chữ ký của yêu cầu đối soát (97).",
             }
             message = error_codes.get(response_code) if isinstance(response_code, str) else None
-            raise GatewayError(message or "Không xác thực được chữ ký phản hồi đối soát của VNPay.", 502)
+            if not message:
+                message = ("VNPay không gửi chữ ký trong phản hồi đối soát."
+                           if not result.get("vnp_SecureHash")
+                           else "Chữ ký phản hồi đối soát của VNPay không khớp.")
+            raise GatewayError(message, 502)
         # QueryDR documents vnp_Command as optional in the signed response.
         if result.get("vnp_Command") not in (None, "", "querydr"):
             raise GatewayError("Phản hồi VNPay không thuộc API đối soát thanh toán.", 502)
