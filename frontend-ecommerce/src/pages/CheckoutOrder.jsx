@@ -22,6 +22,10 @@ export default function CheckoutOrder({params}){
     return()=>{active=false;clearTimeout(timer);controller.abort();};
   },[id,user?.id,user?.role,revision]);
   const current=state?.id===id&&state?.uid===user?.id&&state?.revision===revision?state:null;
+  const order = current?.data?.order;
+  const attempt = current?.data?.gateway;
+  const showGateway = order?.status === 'PENDING_PAYMENT' ||
+    (order?.status === 'CANCELLED' && attempt?.provider === 'vnpay' && attempt.state === 'FAILED');
   return <div className="shell py-10"><h1 className="display text-4xl">Chi tiết đơn hàng</h1>
     {user?.role!=='CUSTOMER'?<p className="mt-4">Vui lòng đăng nhập tài khoản khách hàng.</p>:!id?<p role="alert" className="mt-4">ID đơn hàng không hợp lệ.</p>:!current?<p role="status" className="mt-4">Đang tải đơn hàng…</p>:current.error?<p role="alert" className="mt-4 text-red-800">{current.error}</p>:<section className="card mt-6 p-6">
       <p className="font-semibold">{current.data.order.order_code}</p><p className="mt-2">Trạng thái: {current.data.order.status}</p><p className="mt-2">Tổng tiền: {formatVnd(current.data.order.total_amount)}</p>
@@ -32,7 +36,7 @@ export default function CheckoutOrder({params}){
       {current.data.history.length?current.data.history.map((h,i)=><p key={i} className="mt-2 text-sm">{h.changed_at} · {h.old_status??'—'} → {h.new_status}</p>):<p className="mt-2 text-sm">Chưa có bản ghi thay đổi trạng thái.</p>}
     </section>}
     {notice?.id===id&&notice?.uid===user?.id&&<p role="status" className="mt-4 text-sm">{notice.text}</p>}
-    {current?.data?.order.status==='PENDING_PAYMENT'&&user?.role==='CUSTOMER'&&<GatewayPanel key={id+':'+user.id} order={current.data.order} csrfToken={csrfToken} authBusy={authBusy||paymentBusy} onBusy={setGatewayBusy} onReload={reload} onResult={text=>setNotice({id,uid:user.id,text})}/>}
+    {showGateway&&user?.role==='CUSTOMER'&&<GatewayPanel key={id+':'+user.id} order={current.data.order} csrfToken={csrfToken} authBusy={authBusy||paymentBusy} onBusy={setGatewayBusy} onReload={reload} onResult={text=>setNotice({id,uid:user.id,text})}/>}
     {current?.data?.order.status==='PENDING_PAYMENT'&&!current.data.gateway&&user?.role==='CUSTOMER'&&<PaymentPanel key={id+':'+user.id+':'+revision} data={current.data} csrfToken={csrfToken} authBusy={authBusy||gatewayBusy} onBusy={setPaymentBusy} onResult={text=>setNotice({id,uid:user.id,text})} onReload={reload}/>}
     <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={paymentBusy||gatewayBusy} onClick={reload}>Đọc lại</button><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
   </div>;

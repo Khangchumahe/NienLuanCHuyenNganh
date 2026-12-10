@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import io
 import json
+import logging
 import os
 import re
 import secrets
@@ -20,6 +21,8 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from database.db import get_db_connection
 from services import vnpay
+
+logger = logging.getLogger(__name__)
 
 HOSTS = {
     "vnpay": (vnpay.HOST,),
@@ -173,9 +176,12 @@ def public_attempt(row):
             return_urls = parse_qs(urlsplit(row["pay_url"]).query).get("vnp_ReturnUrl")
             if return_urls != [cfg["callback"] + vnpay.RETURN_PATH]:
                 state, opened = "UNKNOWN", False
-    return {"provider":row["provider"],"state":state,"amount":row["amount"],
-            "pay_url":_url(row["provider"],row["pay_url"]) if opened and row["pay_url"] else None,
-            "qr_image":_qr(row["qr_payload"]) if opened else None}
+    result = {"provider":row["provider"],"state":state,"amount":row["amount"],
+              "pay_url":_url(row["provider"],row["pay_url"]) if opened and row["pay_url"] else None,
+              "qr_image":_qr(row["qr_payload"]) if opened else None}
+    if row["provider"] == "vnpay" and state == "FAILED" and cfg and cfg["merchant"] == row["merchant_id"]:
+        result["retry_ref"] = row["provider_order_id"]
+    return result
 
 def read_state(order_id, uid):
     with closing(get_db_connection()) as conn:
@@ -208,9 +214,53 @@ def _create_payload(row, cfg):
     p["mac"]=_mac(cfg["key1"],"|".join(str(p[k]) for k in ("app_id","app_trans_id","app_user","amount","app_time","embed_data","item")))
     return p
 
-def start(order_id, uid, provider, *, client_ip=None):
+def _archived_vnpay(conn, merchant_id, reference):
+    return conn.execute("""SELECT *, 'vnpay' AS provider FROM vnpay_failed_attempts
+        WHERE merchant_id=? AND provider_order_id=?""", (merchant_id, reference)).fetchone()
+
+
+def _reopen_vnpay_order(conn, order, previous, uid):
+    if order["order_status"] != "CANCELLED" or order["payment_status"] != "FAILED":
+        raise GatewayError("Đơn chưa đủ điều kiện để thanh toán lại.")
+    order_id = order["id"]
+    max_pending = int(os.environ.get("MAX_PENDING_ORDERS_PER_USER", "3"))
+    pending = conn.execute("""SELECT COUNT(*) FROM customer_order_links l
+        JOIN orders o ON o.id=l.order_id WHERE l.user_id=? AND o.status='PENDING_PAYMENT'""",
+        (uid,)).fetchone()[0]
+    if pending >= max_pending:
+        raise GatewayError(f"Bạn chỉ được có tối đa {max_pending} đơn chờ thanh toán cùng lúc.")
+
+    items = conn.execute("""SELECT variant_id, SUM(quantity) AS quantity FROM order_items
+        WHERE order_id=? GROUP BY variant_id""", (order_id,)).fetchall()
+    if not items:
+        raise GatewayError("Đơn hàng không còn sản phẩm để thanh toán lại.")
+    for item in items:
+        stock = conn.execute("""UPDATE product_variants SET stock_quantity=stock_quantity-?
+            WHERE id=? AND stock_quantity>=? AND EXISTS (SELECT 1 FROM products
+                WHERE id=product_variants.product_id AND is_published=1)""",
+            (item["quantity"], item["variant_id"], item["quantity"]))
+        if stock.rowcount != 1:
+            raise GatewayError("Một sản phẩm đã hết hàng hoặc ngừng bán. Không thể thanh toán lại đơn.")
+
+    conn.execute("""INSERT INTO vnpay_failed_attempts (
+        provider_order_id, order_id, merchant_id, amount, provider_transaction_id, provider_created_at
+    ) VALUES (?, ?, ?, ?, ?, ?)""", (
+        previous["provider_order_id"], order_id, previous["merchant_id"], previous["amount"],
+        previous["provider_transaction_id"], previous["provider_created_at"],
+    ))
+    # The previous attempt must stay in history. Removing the active row here
+    # lets the payment/order guards accept reopening inside the same transaction.
+    conn.execute("DELETE FROM gateway_attempts WHERE order_id=?", (order_id,))
+    conn.execute("UPDATE payments SET status='PENDING' WHERE transaction_code=?", (order["transaction_code"],))
+    conn.execute("UPDATE orders SET status='PENDING_PAYMENT' WHERE id=?", (order_id,))
+
+
+def start(order_id, uid, provider, *, client_ip=None, retry_ref=None):
     if provider not in NAMES:
         raise GatewayError("Nhà cung cấp không hợp lệ.",400)
+    if retry_ref is not None and (provider != "vnpay" or not isinstance(retry_ref, str)
+                                  or not re.fullmatch(r"[0-9a-f]{24}", retry_ref)):
+        raise GatewayError("Mã giao dịch VNPay để thử lại không hợp lệ.", 400)
     if provider == "vnpay":
         cfg, setup_error = _vnpay_configuration()
         if not cfg:
@@ -226,16 +276,33 @@ def start(order_id, uid, provider, *, client_ip=None):
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             order=_owned(conn,order_id,uid)
-            previous=_attempt(conn,order_id)
-            if previous:
-                if previous["provider"]!=provider:
-                    raise GatewayError("Đơn đã có giao dịch sandbox khác. Hãy đối soát giao dịch đó.")
+            previous = _attempt(conn, order_id)
+            retry = retry_ref is not None
+            if previous and previous["provider"] != provider:
+                raise GatewayError("Đơn đã có giao dịch sandbox khác. Hãy đối soát giao dịch đó.")
+            if previous and not retry:
                 return public_attempt(previous)
-            amount=order["amount"]
+            if retry:
+                if not previous or previous["merchant_id"] != cfg["merchant"]:
+                    raise GatewayError("Không tìm thấy giao dịch VNPay ban đầu để thử lại.")
+                if previous["provider_order_id"] != retry_ref:
+                    archived = _archived_vnpay(conn, cfg["merchant"], retry_ref)
+                    if archived and archived["order_id"] == order_id and previous["state"] == "OPEN":
+                        return public_attempt(previous)
+                    raise GatewayError("Giao dịch đã thay đổi. Hãy tải lại trạng thái đơn.")
+                if previous["state"] != "FAILED":
+                    raise GatewayError("VNPay chưa xác nhận giao dịch trước thất bại. Hãy kiểm tra kết quả sandbox.")
+            elif order["order_status"] != "PENDING_PAYMENT" or order["payment_status"] != "PENDING":
+                raise GatewayError("Đơn chưa ở trạng thái chờ thanh toán.")
+
+            amount = order["amount"]
             minimum = 5000 if provider == "vnpay" else 1000
-            if (order["order_status"]!="PENDING_PAYMENT" or order["payment_status"]!="PENDING"
-                or amount!=order["total_amount"] or not minimum<=amount<=50000000 or int(amount)!=amount):
-                raise GatewayError(f"Đơn hoặc số tiền không hợp lệ cho sandbox ({minimum:,}–50.000.000 đ).")
+            if amount != order["total_amount"] or not minimum <= amount <= 50000000 or int(amount) != amount:
+                raise GatewayError(f"Số tiền không hợp lệ cho sandbox ({minimum:,}–50.000.000 đ).")
+            if retry:
+                if previous["amount"] != amount:
+                    raise GatewayError("Số tiền giao dịch trước không khớp với đơn.")
+                _reopen_vnpay_order(conn, order, previous, uid)
             suffix=secrets.token_hex(12)
             if provider == "vnpay":
                 created = vnpay.now()
@@ -306,6 +373,13 @@ def _settle(row, amount, transaction_id, *, failed=False):
             conn.execute("BEGIN IMMEDIATE")
             current = _attempt(conn, row["order_id"])
             if not current or current["provider_order_id"] != row["provider_order_id"]:
+                if row["provider"] == "vnpay":
+                    archived = _archived_vnpay(conn, row["merchant_id"], row["provider_order_id"])
+                    if archived:
+                        if failed and archived["provider_transaction_id"] == provider_id:
+                            return False
+                        logger.warning("Conflicting VNPay result for archived attempt on order %s", row["order_id"])
+                        raise GatewayError("Kết quả VNPay xung đột với giao dịch đã lưu. Cần đối soát thủ công.")
                 raise GatewayError("Không tìm thấy giao dịch sandbox.", 404)
             if current["state"] in ("VERIFIED", "FAILED"):
                 if current["state"] != state or current["provider_transaction_id"] != provider_id:
@@ -345,8 +419,8 @@ def _vnpay_result(row, data, *, query=False):
         return "FAILED", _settle(row, row["amount"], transaction_id, failed=True)
     if not query and (code == "07" or status in {"04", "05", "06", "07", "09"}):
         with closing(get_db_connection()) as conn, conn:
-            conn.execute("UPDATE gateway_attempts SET state='UNKNOWN' WHERE order_id=? AND state='OPEN'",
-                         (row["order_id"],))
+            conn.execute("UPDATE gateway_attempts SET state='UNKNOWN' WHERE provider_order_id=? AND state='OPEN'",
+                         (row["provider_order_id"],))
     return "UNKNOWN", False
 
 
@@ -360,6 +434,8 @@ def vnpay_callback(params, *, settle):
         row = conn.execute("""SELECT * FROM gateway_attempts
             WHERE provider='vnpay' AND merchant_id=? AND provider_order_id=?""",
             (cfg["merchant"], params.get("vnp_TxnRef"))).fetchone()
+        if not row:
+            row = _archived_vnpay(conn, cfg["merchant"], params.get("vnp_TxnRef"))
     if not row:
         raise GatewayError("Không tìm thấy giao dịch VNPay.", 404)
     if not settle:

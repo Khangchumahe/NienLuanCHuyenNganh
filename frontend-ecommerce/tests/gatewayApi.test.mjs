@@ -29,3 +29,18 @@ test('VNPay opens only the official PAY path and accepts a failed attempt', () =
   const data = {available: ['vnpay'], gateway: {provider: 'vnpay', state: 'FAILED', amount: 5000}};
   assert.equal(gatewayView(data).gateway.state, 'FAILED');
 });
+
+test('VNPay retry identifies the failed attempt in a CSRF-protected request', async () => {
+  const retryRef = 'abcdef1234567890abcdef12';
+  const result = gatewayView({
+    available: ['vnpay'], gateway: {provider: 'vnpay', state: 'FAILED', amount: 5000, retry_ref: retryRef}
+  });
+  assert.equal(result.gateway.retry_ref, retryRef);
+  const fetcher = async (path, options) => {
+    assert.equal(path, '/api/payment/gateway/1/start');
+    assert.equal(options.headers['X-CSRF-Token'], 'csrf');
+    assert.deepEqual(JSON.parse(options.body), {provider: 'vnpay', retry_ref: retryRef});
+    return {ok: true, json: async () => ({success: true})};
+  };
+  await startGateway(1, 'vnpay', 'csrf', {retryRef, fetcher});
+});

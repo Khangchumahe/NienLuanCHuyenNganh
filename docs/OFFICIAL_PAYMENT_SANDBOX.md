@@ -7,7 +7,7 @@ Tạo giao dịch bằng số tiền SQLite, một định danh duy nhất mỗi
 
 ## VNPay Sandbox
 
-VNPay luôn hiển thị trên trang chi tiết đơn chờ thanh toán của React. Nếu nút bị khóa, đọc thông báo ngay bên dưới, cập nhật `.env` của Flask rồi khởi động lại Flask. React chỉ cung cấp VNPay và thẻ mô phỏng cho giao dịch mới. Những đơn đã mở giao dịch MoMo hoặc ZaloPay vẫn có thể đối soát.
+VNPay luôn hiển thị trên trang chi tiết đơn chờ thanh toán của React. Sau khi IPN hoặc QueryDR xác nhận giao dịch thất bại, khách có thể chọn **Thử lại VNPay** ngay trên đơn đó. Hệ thống kiểm tra tồn kho, giữ hàng và tạo mã giao dịch VNPay mới. Nếu VNPay vẫn đang xử lý hoặc truy vấn chưa có kết luận, khách dùng **Kiểm tra kết quả sandbox** để tránh thanh toán trùng. Nếu nút bị khóa, đọc thông báo ngay bên dưới, cập nhật `.env` của Flask rồi khởi động lại Flask. React chỉ cung cấp VNPay và thẻ mô phỏng cho giao dịch mới. Những đơn đã mở giao dịch MoMo hoặc ZaloPay vẫn có thể đối soát.
 
 1. Tại thư mục gốc, cài thư viện bằng `python -m pip install -r requirements.txt`. Sao chép `.env.example` thành `.env` nếu máy chưa có file này. Điền mã website test và HashSecret mới do VNPay cấp trong hai biến `AURA_VNPAY_*` bên dưới.
 2. Chạy `python scripts/run_gateway_callback_proxy.py` trong một terminal. Tạo HTTPS tunnel đến cổng relay `5001`, ví dụ `ngrok http 5001`. Điền origin HTTPS vào `.env` và đăng ký IPN `https://TEN-MIEN-TEST/payment/gateway/ipn/vnpay` với VNPay. Return URL là `https://TEN-MIEN-TEST/payment/gateway/return/vnpay`. Nếu tunnel đổi tên miền, cập nhật cấu hình và IPN, rồi khởi động lại Flask.
@@ -26,7 +26,7 @@ AURA_VNPAY_HASH_SECRET=
 AURA_VNPAY_QUERY_IP=127.0.0.1
 ```
 
-Ứng dụng dùng URL PAY 2.1.0 công bố tại `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`. Khóa chỉ đọc ở Flask. Mỗi đơn giữ một mã tham chiếu. Migration 010 bảo toàn giao dịch MoMo/ZaloPay đã lưu. IPN đã xác thực hoặc QueryDR có thể đánh dấu đơn `PAID`, hoặc hủy đơn và hoàn kho một lần khi VNPay xác nhận thất bại. Nếu hết 15 phút hoặc nhà cung cấp trả trạng thái chưa rõ, link cũ hết hiệu lực và đơn tiếp tục giữ kho để đối soát. Cổng hiện dùng cùng giới hạn nội bộ tối đa 50 triệu VND như các sandbox khác. Chạy test với một DB demo riêng để không ảnh hưởng tồn kho dùng chung.
+Ứng dụng dùng URL PAY 2.1.0 công bố tại `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`. Khóa chỉ đọc ở Flask. Mỗi đơn giữ một mã tham chiếu. Migration 010 bảo toàn giao dịch MoMo/ZaloPay đã lưu. Migration 011 lưu lịch sử các lần thử VNPay thất bại. IPN đã xác thực hoặc QueryDR có thể đánh dấu đơn `PAID`, hoặc hủy đơn và hoàn kho một lần khi VNPay xác nhận thất bại. Nếu hết 15 phút hoặc nhà cung cấp trả trạng thái chưa rõ, link cũ hết hiệu lực và đơn tiếp tục giữ kho để đối soát. Cổng hiện dùng cùng giới hạn nội bộ tối đa 50 triệu VND như các sandbox khác. Chạy test với một DB demo riêng để không ảnh hưởng tồn kho dùng chung.
 
 [Tài liệu VNPay PAY](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html) · [Thẻ test](https://sandbox.vnpayment.vn/apis/vnpay-demo/) · [QueryDR](https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html)
 

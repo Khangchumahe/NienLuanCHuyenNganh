@@ -24,17 +24,19 @@ export default function GatewayPanel({order, csrfToken, authBusy, onBusy, onRelo
   const gateway = current?.data?.gateway;
   const vnpayReady = current?.data?.available.includes('vnpay');
   const disabled = busy || authBusy || !csrfToken;
+  const retryRef = gateway?.retry_ref;
+  const canStart = vnpayReady && (!gateway || retryRef);
   const payUrl = gateway?.provider === 'vnpay' && gateway.state === 'OPEN'
     ? sandboxUrl('vnpay', gateway.pay_url) : null;
 
   async function run(start) {
-    if (disabled || lock.current || (start && (!vnpayReady || gateway))) return;
+    if (disabled || lock.current || (start && !canStart)) return;
     lock.current = true;
     setBusy(true);
     onBusy(true);
     try {
       if (start) {
-        const {gateway: attempt} = await startGateway(id, 'vnpay', csrfToken);
+        const {gateway: attempt} = await startGateway(id, 'vnpay', csrfToken, {retryRef});
         const url = attempt?.provider === 'vnpay' && attempt.state === 'OPEN'
           ? sandboxUrl('vnpay', attempt.pay_url) : null;
         if (url) window.location.assign(url);
@@ -42,8 +44,8 @@ export default function GatewayPanel({order, csrfToken, authBusy, onBusy, onRelo
       } else {
         const result = await reconcileGateway(id, csrfToken);
         if (result.verified) onResult('Thanh toán thành công.');
-        else if (result.failed) onResult('Thanh toán thất bại. Đơn đã hủy và tồn kho đã được hoàn.');
-        else onResult('Đang chờ nhà cung cấp xác nhận kết quả.');
+        else if (result.failed) onResult('VNPay đã xác nhận giao dịch thất bại. Bạn có thể thử thanh toán lại.');
+        else onResult('VNPay chưa xác nhận kết quả cuối cùng. Hãy kiểm tra lại sau.');
       }
     } catch (error) {
       onResult(error.message);
@@ -62,6 +64,10 @@ export default function GatewayPanel({order, csrfToken, authBusy, onBusy, onRelo
         ? <p className="mt-3 text-sm">{formatVnd(gateway.amount)} · Trạng thái giao dịch: {gateway.state}</p>
         : <p className="mt-3 text-sm">Đơn đang có một giao dịch trước đó. Kiểm tra kết quả để cập nhật trạng thái đơn.</p>}
       {gateway.provider === 'vnpay' && !vnpayReady && <p role="status" className="mt-3 text-sm">{current.data.vnpay_setup_error ?? setupFallback}</p>}
+      {gateway.provider === 'vnpay' && gateway.state === 'UNKNOWN' &&
+        <p className="mt-3 text-sm">Liên kết có thể đã hết hạn. Hãy kiểm tra kết quả giao dịch cũ trước khi thanh toán lại.</p>}
+      {retryRef && <button type="button" className="btn-primary mt-4" disabled={disabled || !vnpayReady}
+        onClick={() => run(true)}>Thử lại VNPay</button>}
       {payUrl && <a className="btn-primary mt-4 inline-flex" href={payUrl} rel="noreferrer">Tiếp tục thanh toán VNPay Sandbox</a>}
       {['CREATING', 'OPEN', 'UNKNOWN'].includes(gateway.state) && <button type="button" className="btn-outline mt-3" disabled={disabled} onClick={() => run(false)}>Kiểm tra kết quả sandbox</button>}
     </> : <>

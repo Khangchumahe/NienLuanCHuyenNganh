@@ -29,11 +29,15 @@ export function gatewayView(data){
   const url=g.pay_url?sandboxUrl(g.provider,g.pay_url):null;
   if(g.pay_url&&!url)throw Error('URL không thuộc sandbox chính thức.');
   const qr=typeof g.qr_image==='string'&&g.qr_image.length<1000000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(g.qr_image)?g.qr_image:null;
-  return {...base,gateway:{provider:g.provider,state:g.state,amount:g.amount,pay_url:url,qr_image:qr}};
+  const retryRef = g.provider === 'vnpay' && g.state === 'FAILED' &&
+    typeof g.retry_ref === 'string' && /^[a-f0-9]{24}$/.test(g.retry_ref) ? g.retry_ref : null;
+  return {...base,gateway:{provider:g.provider,state:g.state,amount:g.amount,pay_url:url,qr_image:qr,retry_ref:retryRef}};
 }
 export const readGateway=(id,options={})=>api('/api/payment/gateway/'+id,options).then(gatewayView);
 export const startGateway=(id,provider,csrfToken,options={})=>{
   if(!providers.includes(provider))return Promise.reject(Error('Chọn nhà cung cấp hợp lệ.'));
-  return api('/api/payment/gateway/'+id+'/start',{...options,method:'POST',body:{provider},csrfToken,signal:options.signal??AbortSignal.timeout(45000)});
+  const {retryRef, ...requestOptions} = options;
+  const body = retryRef ? {provider, retry_ref: retryRef} : {provider};
+  return api('/api/payment/gateway/'+id+'/start',{...requestOptions,method:'POST',body,csrfToken,signal:options.signal??AbortSignal.timeout(45000)});
 };
 export const reconcileGateway=(id,csrfToken,options={})=>api('/api/payment/gateway/'+id+'/reconcile',{...options,method:'POST',body:{},csrfToken,signal:options.signal??AbortSignal.timeout(45000)});

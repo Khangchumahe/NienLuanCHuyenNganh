@@ -810,6 +810,34 @@ class Suite:
         section.get_by_role("button",name="Tải lại trạng thái VNPay").click()
         self.expect(button).to_be_enabled()
 
+        order_path="/api/customer/orders/"+str(order["order_id"])
+        detail=self.api(p,order_path)
+        expected_ref="abcdef1234567890abcdef12"
+        current_attempt={"provider":"vnpay","amount":order["total_amount"],"state":"UNKNOWN"}
+        detail["gateway"]={"provider":"vnpay","state":"UNKNOWN"}
+        p.unroute("**"+path)
+        p.route("**"+order_path,lambda route:route.fulfill(json={"success":True,"data":detail}))
+        p.route("**"+path,lambda route:route.fulfill(json={"success":True,"available":["vnpay"],"gateway":current_attempt}))
+        p.reload()
+        self.expect(section.get_by_role("button",name="Kiểm tra kết quả sandbox")).to_be_visible()
+        self.expect(section.get_by_role("button",name="Thử lại VNPay")).to_have_count(0)
+
+        detail["order"]["status"]="CANCELLED"
+        detail["gateway"]["state"]="FAILED"
+        current_attempt.update(state="FAILED",retry_ref=expected_ref)
+        p.reload()
+        retry=section.get_by_role("button",name="Thử lại VNPay")
+        self.expect(retry).to_be_enabled()
+        checkout_url="https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+        p.route(checkout_url,lambda route:route.fulfill(body="VNPay fixture"))
+        p.route("**"+path+"/start",lambda route:route.fulfill(json={
+            "success":True,"gateway":{"provider":"vnpay","state":"OPEN","pay_url":checkout_url}
+        }))
+        with p.expect_request(lambda req:req.url.endswith(path+"/start")) as request:
+            retry.click()
+        assert request.value.post_data_json=={"provider":"vnpay","retry_ref":expected_ref}
+        self.expect(p).to_have_url(checkout_url)
+
     def checkout_navigation_resume(self):
         p=self.new_page()
         self.login_api(p,self.register_api(p))

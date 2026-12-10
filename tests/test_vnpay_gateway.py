@@ -216,3 +216,60 @@ def test_vnpay_old_return_origin_requires_reconciliation(started, monkeypatch):
     attempt = client.get(f"/api/payment/gateway/{order_id}").json["gateway"]
     assert (attempt["state"], attempt["pay_url"]) == ("UNKNOWN", None)
     assert _order_state(client, order_id) == "PENDING_PAYMENT"
+
+
+def test_vnpay_retry_reopens_same_order_only_after_confirmed_failure(started):
+    client, public, order_id, variant, before, callback, _ = started
+    path = f"/api/payment/gateway/{order_id}"
+    old_ref = callback["vnp_TxnRef"]
+    retry = {"provider": "vnpay", "retry_ref": old_ref}
+    assert client.post(path + "/start", json=retry, headers=CSRF).status_code == 409
+
+    uncertain = _sign_pay({**callback, "vnp_ResponseCode": "04", "vnp_TransactionStatus": "04"})
+    assert public.get(IPN, query_string=uncertain).json["RspCode"] == "99"
+    assert client.post(path + "/start", json=retry, headers=CSRF).status_code == 409
+    assert _stock(variant) == before - 1
+
+    expired = _sign_pay({**callback, "vnp_ResponseCode": "11", "vnp_TransactionStatus": "02", "vnp_TransactionNo": "0"})
+    assert public.get(IPN, query_string=expired).json["RspCode"] == "00"
+    assert _order_state(client, order_id) == "CANCELLED"
+    assert client.get(path).json["gateway"]["retry_ref"] == old_ref
+    assert _stock(variant) == before
+    assert client.post(path + "/start", json=retry).status_code == 403
+    other, _ = _customer()
+    assert other.post(path + "/start", json=retry, headers=CSRF).status_code == 404
+
+    opened = client.post(path + "/start", json=retry, headers=CSRF)
+    assert opened.status_code == 200, opened.json
+    current = opened.json["gateway"]
+    new_ref = dict(parse_qsl(urlsplit(current["pay_url"]).query))["vnp_TxnRef"]
+    assert current["state"] == "OPEN" and new_ref != old_ref
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    assert _stock(variant) == before - 1
+    assert client.post(path + "/start", json=retry, headers=CSRF).json["gateway"] == current
+    assert _stock(variant) == before - 1
+
+    assert public.get(IPN, query_string=expired).json["RspCode"] == "02"
+    assert public.get(IPN, query_string=_sign_pay(callback)).json["RspCode"] == "99"
+    assert public.get(RETURN, query_string=expired).location.endswith(f"/#/order/{order_id}")
+    still_open = client.get(path).json["gateway"]
+    assert still_open == current
+    signed_success = _sign_pay({**callback, "vnp_TxnRef": new_ref})
+    assert public.get(IPN, query_string=signed_success).json["RspCode"] == "00"
+    assert _order_state(client, order_id) == "PAID"
+    assert _stock(variant) == before - 1
+
+
+def test_vnpay_retry_keeps_failed_order_when_stock_unavailable(started):
+    client, public, order_id, variant, _, callback, _ = started
+    failed = _sign_pay({**callback, "vnp_ResponseCode": "24", "vnp_TransactionStatus": "02", "vnp_TransactionNo": "0"})
+    assert public.get(IPN, query_string=failed).json["RspCode"] == "00"
+    with closing(get_db_connection()) as conn, conn:
+        conn.execute("UPDATE product_variants SET stock_quantity=0 WHERE id=?", (variant,))
+    path = f"/api/payment/gateway/{order_id}"
+    retry = {"provider": "vnpay", "retry_ref": callback["vnp_TxnRef"]}
+    assert client.post(path + "/start", json=retry, headers=CSRF).status_code == 409
+    assert _order_state(client, order_id) == "CANCELLED"
+    assert client.get(path).json["gateway"]["retry_ref"] == retry["retry_ref"]
+    with closing(get_db_connection()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM vnpay_failed_attempts").fetchone()[0] == 0

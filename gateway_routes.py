@@ -25,7 +25,14 @@ def register_gateway_routes(app, require_login, require_customer_payment, refres
         data=request.get_json(silent=True)
         if not isinstance(data,dict) or not isinstance(data.get("provider"),str):
             return jsonify(success=False,error="Chọn nhà cung cấp sandbox."),400
-        return respond(lambda:{"gateway":gateway.start(order_id,g.user["id"],data["provider"], client_ip=request.remote_addr)})
+        def start():
+            retry_ref = data.get("retry_ref")
+            attempt = gateway.start(order_id, g.user["id"], data["provider"],
+                                    client_ip=request.remote_addr, retry_ref=retry_ref)
+            if retry_ref and attempt["state"] == "OPEN":
+                refresh_catalog("VNPay retry stock reservation")
+            return {"gateway": attempt}
+        return respond(start)
 
     @app.post("/api/payment/gateway/<int:order_id>/reconcile")
     @require_customer_payment
