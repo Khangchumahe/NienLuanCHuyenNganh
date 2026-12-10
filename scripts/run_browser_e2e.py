@@ -838,6 +838,54 @@ class Suite:
         assert request.value.post_data_json=={"provider":"vnpay","retry_ref":expected_ref}
         self.expect(p).to_have_url(checkout_url)
 
+    def vnpay_local_auto_check(self):
+        p=self.new_page()
+        self.login_api(p,self.register_api(p))
+        order,_,_=self.create_order(p)
+        order_path="/api/customer/orders/"+str(order["order_id"])
+        detail=self.api(p,order_path)
+        gateway_path="/api/payment/gateway/"+str(order["order_id"])
+        page_url=p.url
+        checkout_url="https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+        attempt={"provider":"vnpay","amount":order["total_amount"],"state":"OPEN","pay_url":checkout_url}
+        started=False
+        paid=False
+
+        def gateway(route):
+            route.fulfill(json={"success":True,"available":["vnpay"],"vnpay_local":True,
+                                "gateway":attempt if started else None})
+
+        def start(route):
+            nonlocal started
+            started=True
+            detail["gateway"]={"provider":"vnpay","state":"OPEN"}
+            route.fulfill(json={"success":True,"gateway":attempt})
+
+        def reconcile(route):
+            if paid:
+                detail["order"]["status"]="PAID"
+                detail["payment"]=None
+            route.fulfill(json={"success":True,"verified":paid})
+
+        p.route("**"+order_path,lambda route:route.fulfill(json={"success":True,"data":detail}))
+        p.route("**"+gateway_path,gateway)
+        p.route("**"+gateway_path+"/start",start)
+        p.route("**"+gateway_path+"/reconcile",reconcile)
+        p.context.route(checkout_url,lambda route:route.fulfill(body="VNPay local fixture"))
+        p.reload()
+        with p.expect_popup() as popup:
+            p.get_by_role("button",name="Thanh toán VNPay Sandbox",exact=True).click()
+        payment=popup.value
+        self.expect(payment).to_have_url(checkout_url)
+        assert p.url == page_url
+        assert payment.evaluate("window.opener === null")
+
+        paid=True
+        with p.expect_request(lambda req:req.url.endswith(gateway_path+"/reconcile"),timeout=30000):
+            payment.close()
+            p.bring_to_front()
+        self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible(timeout=10000)
+
     def checkout_navigation_resume(self):
         p=self.new_page()
         self.login_api(p,self.register_api(p))
@@ -1002,6 +1050,7 @@ def main():
                                 ("customer_order_history",suite.customer_order_history),
                                 ("checkout_navigation_resume",suite.checkout_navigation_resume),
                                 ("vnpay_setup_ui",suite.vnpay_setup_ui),
+                                ("vnpay_local_auto_check",suite.vnpay_local_auto_check),
                                 ("customer_favorites",suite.customer_favorites),
                                 ("customer_reviews",suite.customer_reviews),
                                 ("admin_dashboard_system",suite.admin_dashboard_system),
@@ -1029,7 +1078,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==17 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==18 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

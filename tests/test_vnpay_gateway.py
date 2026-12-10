@@ -28,7 +28,7 @@ def _sign_pay(fields):
 
 
 @pytest.fixture
-def started(monkeypatch):
+def started(monkeypatch, request):
     import app as app_module
 
     for key, value in {
@@ -38,6 +38,10 @@ def started(monkeypatch):
         "AURA_VNPAY_TMN_CODE": MERCHANT, "AURA_VNPAY_HASH_SECRET": SECRET,
     }.items():
         monkeypatch.setenv(key, value)
+    local = getattr(request, "param", False)
+    monkeypatch.setenv("AURA_VNPAY_LOCAL_ONLY", "1" if local else "0")
+    if local:
+        monkeypatch.delenv("AURA_GATEWAY_CALLBACK_BASE")
     client, _ = _customer()
     with closing(get_db_connection()) as conn:
         variant, before = conn.execute("""SELECT v.id, v.stock_quantity FROM product_variants v
@@ -54,7 +58,9 @@ def started(monkeypatch):
     assert client.post(path + "/start", json={"provider": "vnpay"}).status_code == 403
     other, _ = _customer()
     assert other.post(path + "/start", json={"provider": "vnpay"}, headers=CSRF).status_code == 404
-    assert "vnpay" in client.get(path).json["available"]
+    options = client.get(path).json
+    assert "vnpay" in options["available"]
+    assert options["vnpay_local"] is local
     made = client.post(path + "/start", json={"provider": "vnpay"}, headers=CSRF)
     assert made.status_code == 200, made.json
     attempt = made.json["gateway"]
@@ -65,7 +71,8 @@ def started(monkeypatch):
     params = dict(parse_qsl(url.query))
     assert params.pop("vnp_SecureHash") == _sign_pay(params)["vnp_SecureHash"]
     assert params["vnp_Amount"] == str(order["total_amount"] * 100)
-    assert params["vnp_ReturnUrl"] == "https://merchant.example.test" + RETURN
+    callback_origin = "http://127.0.0.1:5000" if local else "https://merchant.example.test"
+    assert params["vnp_ReturnUrl"] == callback_origin + RETURN
     callback = {
         "vnp_TmnCode": MERCHANT, "vnp_TxnRef": params["vnp_TxnRef"],
         "vnp_Amount": params["vnp_Amount"], "vnp_TransactionNo": str(order_id + 10000),
@@ -116,6 +123,7 @@ def test_vnpay_signed_failure_restores_stock_once(started):
     assert _stock(variant) == before
 
 
+@pytest.mark.parametrize("started", [False, True], indirect=True, ids=["public-return", "local-return"])
 def test_vnpay_query_requires_signed_matching_transaction(started, monkeypatch):
     client, public, order_id, variant, before, callback, params = started
     bad_signature = True

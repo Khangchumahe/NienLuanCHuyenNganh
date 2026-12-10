@@ -62,12 +62,17 @@ def _origin(value, local=False):
 def _vnpay_configuration():
     if os.environ.get("APP_ENV") != "development" or os.environ.get("AURA_GATEWAY_ENABLED") != "1":
         return None, "Đặt APP_ENV=development và AURA_GATEWAY_ENABLED=1 trong .env của Flask."
-    callback = _origin(os.environ.get("AURA_GATEWAY_CALLBACK_BASE", ""))
-    host = (urlsplit(callback).hostname or "") if callback else ""
-    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]+", host) or len(callback + vnpay.RETURN_PATH) > 255:
-        return None, "Đặt AURA_GATEWAY_CALLBACK_BASE thành địa chỉ HTTPS của tunnel, không dùng tên miền mẫu."
+    local = os.environ.get("AURA_VNPAY_LOCAL_ONLY") == "1"
+    if local:
+        # app.py binds to this loopback endpoint in development.
+        callback = "http://127.0.0.1:5000"
+    else:
+        callback = _origin(os.environ.get("AURA_GATEWAY_CALLBACK_BASE", ""))
+        host = (urlsplit(callback).hostname or "") if callback else ""
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.[a-z][a-z0-9-]+", host) or len(callback + vnpay.RETURN_PATH) > 255:
+            return None, "Đặt AURA_GATEWAY_CALLBACK_BASE thành địa chỉ HTTPS của tunnel, không dùng tên miền mẫu."
     frontend = _origin(os.environ.get("AURA_GATEWAY_FRONTEND_URL", "http://127.0.0.1:5173"), local=True)
-    if not frontend:
+    if not frontend or (local and urlsplit(frontend).hostname not in ("127.0.0.1", "localhost")):
         return None, "Kiểm tra AURA_GATEWAY_FRONTEND_URL trong .env của Flask."
     merchant, secret = (os.environ.get(n, "").strip() for n in NAMES["vnpay"])
     if not re.fullmatch(r"[A-Za-z0-9]{8}", merchant) or not secret:
@@ -77,7 +82,7 @@ def _vnpay_configuration():
     except ValueError:
         return None, "Kiểm tra địa chỉ IP trong AURA_VNPAY_QUERY_IP."
     return {"merchant": merchant, "secret": secret, "callback": callback,
-            "frontend": frontend, "query_ip": query_ip}, None
+            "frontend": frontend, "query_ip": query_ip, "local": local}, None
 
 
 def configuration(provider):
@@ -192,7 +197,8 @@ def read_state(order_id, uid):
         available = [provider for provider in ("momo", "zalopay") if configuration(provider)]
         if vnpay_config:
             available.insert(0, "vnpay")
-        return {"available": available, "gateway": public_attempt(row), "vnpay_setup_error": setup_error}
+        return {"available": available, "gateway": public_attempt(row),
+                "vnpay_setup_error": setup_error, "vnpay_local": bool(vnpay_config and vnpay_config["local"])}
 
 def _create_payload(row, cfg):
     provider=row["provider"]

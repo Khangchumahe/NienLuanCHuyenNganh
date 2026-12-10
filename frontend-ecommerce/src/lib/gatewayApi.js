@@ -21,7 +21,7 @@ export function sandboxUrl(provider, value) {
 }
 export function gatewayView(data){
   if(!Array.isArray(data?.available)||data.available.some(p=>!providers.includes(p)))throw Error('Danh sách sandbox không hợp lệ.');
-  const base = {available: data.available, vnpay_setup_error:
+  const base = {available: data.available, vnpay_local: data.vnpay_local === true, vnpay_setup_error:
     typeof data.vnpay_setup_error === 'string' ? data.vnpay_setup_error : null};
   const g=data.gateway;
   if(g===null)return {...base,gateway:null};

@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import {useAuth} from '../context/AuthContext';
 import {readOrder} from '../lib/checkoutApi';
 import {isProductId,formatVnd} from '../lib/catalogApi';
@@ -13,7 +13,8 @@ export default function CheckoutOrder({params}){
   const [paymentBusy,setPaymentBusy]=useState(false);
   const [gatewayBusy,setGatewayBusy]=useState(false);
   const [notice,setNotice]=useState(null);
-  const reload=()=>setRevision(n=>n+1);
+  const reload=useCallback(()=>setRevision(n=>n+1),[]);
+  const gatewayNotice=useCallback(text=>setNotice({id,uid:user?.id,text}),[id,user?.id]);
   useEffect(()=>{
     if(!id||user?.role!=='CUSTOMER')return;
     const controller=new AbortController();let active=true;
@@ -36,7 +37,7 @@ export default function CheckoutOrder({params}){
       {current.data.history.length?current.data.history.map((h,i)=><p key={i} className="mt-2 text-sm">{h.changed_at} · {h.old_status??'—'} → {h.new_status}</p>):<p className="mt-2 text-sm">Chưa có bản ghi thay đổi trạng thái.</p>}
     </section>}
     {notice?.id===id&&notice?.uid===user?.id&&<p role="status" className="mt-4 text-sm">{notice.text}</p>}
-    {showGateway&&user?.role==='CUSTOMER'&&<GatewayPanel key={id+':'+user.id} order={current.data.order} csrfToken={csrfToken} authBusy={authBusy||paymentBusy} onBusy={setGatewayBusy} onReload={reload} onResult={text=>setNotice({id,uid:user.id,text})}/>}
+    {showGateway&&user?.role==='CUSTOMER'&&<GatewayPanel key={id+':'+user.id} order={current.data.order} csrfToken={csrfToken} authBusy={authBusy||paymentBusy} onBusy={setGatewayBusy} onReload={reload} onResult={gatewayNotice}/>}
     {current?.data?.order.status==='PENDING_PAYMENT'&&!current.data.gateway&&user?.role==='CUSTOMER'&&<PaymentPanel key={id+':'+user.id+':'+revision} data={current.data} csrfToken={csrfToken} authBusy={authBusy||gatewayBusy} onBusy={setPaymentBusy} onResult={text=>setNotice({id,uid:user.id,text})} onReload={reload}/>}
     <div className="mt-6 flex flex-wrap gap-3"><button type="button" className="btn-outline" disabled={paymentBusy||gatewayBusy} onClick={reload}>Đọc lại</button><Link to="/order" className="btn-outline">Đơn hàng của tôi</Link><Link to="/catalog" className="btn-primary">Về danh mục</Link></div>
   </div>;
