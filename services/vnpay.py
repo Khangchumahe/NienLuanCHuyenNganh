@@ -94,7 +94,7 @@ def verify_query(params, secret):
     fields = QUERY_RESPONSE_FIELDS + PROMOTION_FIELDS
     if matches(signature, digest(secret, pipe_message(params, fields))):
         return True
-    return (not any(key in params for key in PROMOTION_FIELDS)
+    return (all(params.get(key) in (None, "") for key in PROMOTION_FIELDS)
             and matches(signature, digest(secret, pipe_message(params, QUERY_RESPONSE_FIELDS))))
 
 
@@ -103,3 +103,11 @@ def numeric(value, max_length):
         if re.fullmatch(r"[0-9]{1," + str(max_length) + r"}", str(value)):
             return int(value)
     return None
+
+
+
+def code(value):
+    """Normalize a two-digit protocol code after verifying the raw response."""
+    if type(value) is int and 0 <= value <= 99:
+        return f"{value:02d}"
+    return value

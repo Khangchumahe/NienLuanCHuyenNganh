@@ -1,3 +1,7 @@
+from urllib.request import Request
+
+import pytest
+
 from scripts import run_gateway_callback_proxy as proxy
 
 def test_relay_only_exposes_callback_and_return(monkeypatch):
@@ -36,3 +40,32 @@ def test_relay_vnpay_forwards_only_fixed_paths_and_preserves_signed_query(monkey
         (proxy.BACKEND + ipn + "?" + query, False, {}),
         (proxy.BACKEND + returned + "?" + query, True, {}),
     ]
+
+
+
+@pytest.mark.parametrize(("location", "expected"), [
+    (proxy.FRONTEND + "/#/order/7?vnpay_return=1", 303),
+    (proxy.FRONTEND + "/#/order/7?vnpay_return=1&redirect=https://other.test", 502),
+    ("https://other.test/#/order/7?vnpay_return=1", 502),
+])
+def test_relay_only_preserves_expected_vnpay_confirmation(monkeypatch, location, expected):
+    class Response:
+        code = 303
+        headers = {"Location": location}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def read(self, _size):
+            return b""
+
+        def open(self, _req, *, timeout):
+            return self
+
+    monkeypatch.setattr(proxy, "build_opener", lambda *_: Response())
+    _, status, redirect = proxy._send(Request(proxy.BACKEND), allow_return_redirect=True)
+    assert status == expected
+    assert redirect == (location if expected == 303 else None)

@@ -39,7 +39,7 @@ def _send(req, *, allow_return_redirect=False):
             data=response.read(32769)
             location = response.headers.get("Location")
         if allow_return_redirect and status == 303 and location:
-            if re.fullmatch(re.escape(FRONTEND) + r"/#/order/[1-9][0-9]*", location):
+            if re.fullmatch(re.escape(FRONTEND) + r"/#/order/[1-9][0-9]*(?:\?vnpay_return=1)?", location):
                 return b"", 303, location
         if not 200<=status<=599 or 300<=status<=399 or len(data)>32768:
             return b"", 502, None

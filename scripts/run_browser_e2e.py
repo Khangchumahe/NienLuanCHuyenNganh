@@ -807,7 +807,7 @@ class Suite:
         assert not any(re.search(r"ví|momo|zalopay",option,re.I) for option in options)
         path="/api/payment/gateway/"+str(order["order_id"])
         p.route("**"+path,lambda route:route.fulfill(json={"success":True,"available":["vnpay"],"gateway":None}))
-        section.get_by_role("button",name="Tải lại trạng thái VNPay").click()
+        p.get_by_role("button",name="Đọc lại",exact=True).click()
         self.expect(button).to_be_enabled()
 
         order_path="/api/customer/orders/"+str(order["order_id"])
@@ -819,7 +819,7 @@ class Suite:
         p.route("**"+order_path,lambda route:route.fulfill(json={"success":True,"data":detail}))
         p.route("**"+path,lambda route:route.fulfill(json={"success":True,"available":["vnpay"],"gateway":current_attempt}))
         p.reload()
-        self.expect(section.get_by_role("button",name="Kiểm tra kết quả sandbox")).to_be_visible()
+        self.expect(section.get_by_role("button",name="Kiểm tra thanh toán")).to_be_visible()
         self.expect(section.get_by_role("button",name="Thử lại VNPay")).to_have_count(0)
 
         cancel_path=order_path+"/cancel"
@@ -904,6 +904,34 @@ class Suite:
             payment.close()
             p.bring_to_front()
         self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible(timeout=10000)
+
+    def vnpay_success_return_auto_check(self):
+        p=self.new_page()
+        self.login_api(p,self.register_api(p))
+        order,_,_=self.create_order(p)
+        order_path="/api/customer/orders/"+str(order["order_id"])
+        detail=self.api(p,order_path)
+        detail["gateway"]={"provider":"vnpay","state":"OPEN"}
+        path="/api/payment/gateway/"+str(order["order_id"])
+        attempt={"provider":"vnpay","state":"OPEN","amount":order["total_amount"],
+                 "pay_url":"https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"}
+
+        def reconcile(route):
+            detail["order"]["status"]="PAID"
+            detail["payment"]=None
+            route.fulfill(json={"success":True,"verified":True})
+
+        p.route("**"+order_path,lambda route:route.fulfill(json={"success":True,"data":detail}))
+        p.route("**"+path,lambda route:route.fulfill(json={
+            "success":True,"available":["vnpay"],"gateway":attempt,
+        }))
+        p.route("**"+path+"/reconcile",reconcile)
+        with p.expect_request(lambda req:req.url.endswith(path+"/reconcile")):
+            p.goto(p.url+"?vnpay_return=1")
+            p.reload()
+            self.expect(p.get_by_role("link",name="Mở lại trang VNPay")).to_have_count(0)
+        self.expect(p.get_by_text("Trạng thái: PAID",exact=True)).to_be_visible()
+        self.expect(p.get_by_text("Đơn hàng đã thanh toán thành công.",exact=True)).to_be_visible()
 
     def checkout_navigation_resume(self):
         p=self.new_page()
@@ -1070,6 +1098,7 @@ def main():
                                 ("checkout_navigation_resume",suite.checkout_navigation_resume),
                                 ("vnpay_setup_ui",suite.vnpay_setup_ui),
                                 ("vnpay_local_auto_check",suite.vnpay_local_auto_check),
+                                ("vnpay_success_return_auto_check",suite.vnpay_success_return_auto_check),
                                 ("customer_favorites",suite.customer_favorites),
                                 ("customer_reviews",suite.customer_reviews),
                                 ("admin_dashboard_system",suite.admin_dashboard_system),
@@ -1097,7 +1126,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==18 and report["failed"]==0 and not runner_errors else 1
+    return 0 if report["passed"]==19 and report["failed"]==0 and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())

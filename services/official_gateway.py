@@ -416,7 +416,8 @@ def _vnpay_result(row, data, *, query=False):
     if amount != row["amount"] * 100:
         raise GatewayError("Số tiền VNPay không khớp với đơn.", 422)
     transaction_id = vnpay.numeric(data.get("vnp_TransactionNo"), 15)
-    code, status = data.get("vnp_ResponseCode"), data.get("vnp_TransactionStatus")
+    code = vnpay.code(data.get("vnp_ResponseCode"))
+    status = vnpay.code(data.get("vnp_TransactionStatus"))
     if code == status == "00":
         return "VERIFIED", _settle(row, row["amount"], transaction_id)
     # Confirm only documented final failures. In particular, 07 and 04 may
@@ -447,7 +448,10 @@ def vnpay_callback(params, *, settle):
     if not settle:
         if vnpay.numeric(params.get("vnp_Amount"), 12) != row["amount"] * 100:
             raise GatewayError("Số tiền VNPay không khớp với đơn.", 422)
-        return cfg["frontend"] + "/#/order/" + str(row["order_id"])
+        confirmation = ("?vnpay_return=1"
+                        if params.get("vnp_ResponseCode") == params.get("vnp_TransactionStatus") == "00"
+                        else "")
+        return cfg["frontend"] + "/#/order/" + str(row["order_id"]) + confirmation
     return _vnpay_result(dict(row), params)
 
 
@@ -468,14 +472,25 @@ def reconcile(order_id,uid):
     if provider == "vnpay":
         payload = vnpay.query_payload(cfg, row["provider_order_id"], row["provider_created_at"])
         result = _post(provider, "query", payload)
-        if (not vnpay.verify_query(result, cfg["secret"])
-                or result.get("vnp_Command") != "querydr"
-                or result.get("vnp_TmnCode") != cfg["merchant"]
-                or result.get("vnp_TxnRef") != row["provider_order_id"]):
-            raise GatewayError("Chữ ký hoặc định danh phản hồi truy vấn VNPay không hợp lệ.", 502)
-        if result.get("vnp_ResponseCode") != "00":
+        response_code = vnpay.code(result.get("vnp_ResponseCode"))
+        if not vnpay.verify_query(result, cfg["secret"]):
+            error_codes = {
+                "02": "VNPay chưa chấp nhận mã merchant (02).",
+                "03": "VNPay từ chối định dạng yêu cầu đối soát (03).",
+                "91": "VNPay báo chưa tìm thấy giao dịch (91).",
+                "94": "VNPay báo yêu cầu đối soát trùng (94).",
+                "97": "VNPay từ chối chữ ký của yêu cầu đối soát (97).",
+            }
+            message = error_codes.get(response_code) if isinstance(response_code, str) else None
+            raise GatewayError(message or "Không xác thực được chữ ký phản hồi đối soát của VNPay.", 502)
+        # QueryDR documents vnp_Command as optional in the signed response.
+        if result.get("vnp_Command") not in (None, "", "querydr"):
+            raise GatewayError("Phản hồi VNPay không thuộc API đối soát thanh toán.", 502)
+        if response_code != "00":
             return {"verified": False}
-        if result.get("vnp_TransactionType") != "01":
+        if result.get("vnp_TmnCode") != cfg["merchant"] or result.get("vnp_TxnRef") != row["provider_order_id"]:
+            raise GatewayError("Phản hồi đối soát VNPay không khớp mã merchant hoặc mã giao dịch của đơn.", 502)
+        if vnpay.code(result.get("vnp_TransactionType")) != "01":
             raise GatewayError("Phản hồi VNPay không phải giao dịch thanh toán.", 502)
         state, changed = _vnpay_result(row, result, query=True)
         return {"verified": state == "VERIFIED", "failed": state == "FAILED",

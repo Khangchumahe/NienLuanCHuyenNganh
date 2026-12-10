@@ -93,7 +93,7 @@ def test_vnpay_return_is_read_only_and_ipn_is_idempotent(started):
     assert public.head(IPN, query_string=_sign_pay(callback)).status_code == 405
     returned = public.get(RETURN, query_string=_sign_pay(callback))
     assert returned.status_code == 303
-    assert returned.location == f"http://127.0.0.1:5173/#/order/{order_id}"
+    assert returned.location == f"http://127.0.0.1:5173/#/order/{order_id}?vnpay_return=1"
     assert _order_state(client, order_id) == "PENDING_PAYMENT"
     assert public.get(IPN, query_string=callback).json["RspCode"] == "97"
     assert public.get(IPN, query_string=_sign_pay({**callback, "vnp_TxnRef": "missing"})).json["RspCode"] == "01"
@@ -124,7 +124,8 @@ def test_vnpay_signed_failure_restores_stock_once(started):
 
 
 @pytest.mark.parametrize("started", [False, True], indirect=True, ids=["public-return", "local-return"])
-def test_vnpay_query_requires_signed_matching_transaction(started, monkeypatch):
+@pytest.mark.parametrize("legacy_wire", [False, True], ids=["full-fields", "optional-fields"])
+def test_vnpay_query_requires_signed_matching_transaction(started, monkeypatch, legacy_wire):
     client, public, order_id, variant, before, callback, params = started
     bad_signature = True
 
@@ -145,14 +146,34 @@ def test_vnpay_query_requires_signed_matching_transaction(started, monkeypatch):
             ("vnp_TransactionType", "01"), ("vnp_TransactionStatus", "00"),
             ("vnp_OrderInfo", params["vnp_OrderInfo"]), ("vnp_PromotionCode", ""), ("vnp_PromotionAmount", ""),
         )
-        signature = _digest("|".join(str(value) for _, value in pairs))
-        return {**dict(pairs), "vnp_SecureHash": "0" * 128 if bad_signature else signature}
+        if legacy_wire:
+            # Documented optional command is omitted, and numeric protocol
+            # codes remain numbers until after the raw response is verified.
+            content = dict(pairs[:13])
+            del content["vnp_Command"]
+            content.update(vnp_ResponseCode=0, vnp_TransactionStatus=0, vnp_TransactionType=1)
+            signed = "|".join(str(content.get(key, "")) for key, _ in pairs[:13])
+            content.update(vnp_PromotionCode=None, vnp_PromotionAmount="")
+        else:
+            content = dict(pairs)
+            signed = "|".join(str(value) for _, value in pairs)
+        if wrong_reference:
+            content["vnp_TxnRef"] = "different-reference"
+            fields = pairs[:13] if legacy_wire else pairs
+            signed = "|".join(str(content.get(key, "")) for key, _ in fields)
+        content["vnp_SecureHash"] = "0" * 128 if bad_signature else _digest(signed)
+        return content
 
+    wrong_reference = False
     monkeypatch.setattr(gateway, "_post", query)
     path = f"/api/payment/gateway/{order_id}/reconcile"
     assert client.post(path, json={}, headers=CSRF).status_code == 502
     assert _order_state(client, order_id) == "PENDING_PAYMENT"
     bad_signature = False
+    wrong_reference = True
+    assert client.post(path, json={}, headers=CSRF).status_code == 502
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
+    wrong_reference = False
     assert client.post(path, json={}, headers=CSRF).json["verified"] is True
     assert _order_state(client, order_id) == "PAID"
     assert _stock(variant) == before - 1
@@ -327,3 +348,13 @@ def test_vnpay_cancel_checks_provider_before_releasing_stock(
         assert client.post(path, json={}, headers=CSRF).json["duplicate"]
         assert len(queries) == 1
         assert _stock(variant) == before
+
+
+
+def test_vnpay_rejected_request_does_not_confirm_payment(started, monkeypatch):
+    client, _, order_id, _, _, _, _ = started
+    monkeypatch.setattr(gateway, "_post", lambda *args: {"vnp_ResponseCode": "97"})
+    response = client.post(f"/api/payment/gateway/{order_id}/reconcile", json={}, headers=CSRF)
+    assert response.status_code == 502
+    assert "(97)" in response.json["error"]
+    assert _order_state(client, order_id) == "PENDING_PAYMENT"
