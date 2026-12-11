@@ -36,6 +36,7 @@ def isolated_env(temp):
     env = dict(os.environ)
     for key in list(env):
         if key.startswith(("AURA_GATEWAY_","AURA_MOMO_","AURA_ZALOPAY_")) or key in {"GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS",
+                "AURA_EMBEDDING_MODEL", "AURA_OLLAMA_URL",
                    "FLASK_SECRET_KEY", "SECRET_KEY", "ZALOPAY_KEY1", "ZALOPAY_KEY2",
                    "MOMO_ACCESS_KEY", "MOMO_SECRET_KEY", "CORS_ORIGINS", "TRUST_PROXY",
                    "FLASK_COOKIE_SECURE", "FLASK_COOKIE_SAMESITE", "MAX_PENDING_ORDERS_PER_USER",

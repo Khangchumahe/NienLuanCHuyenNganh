@@ -32,6 +32,7 @@ export default function CheckoutOrder({params}){
   return <div className="shell py-10"><h1 className="display text-4xl">Chi tiết đơn hàng</h1>
     {user?.role!=='CUSTOMER'?<p className="mt-4">Vui lòng đăng nhập tài khoản khách hàng.</p>:!id?<p role="alert" className="mt-4">ID đơn hàng không hợp lệ.</p>:!current?<p role="status" className="mt-4">Đang tải đơn hàng…</p>:current.error?<p role="alert" className="mt-4 text-red-800">{current.error}</p>:<section className="card mt-6 p-6">
       <p className="font-semibold">{current.data.order.order_code}</p><p className="mt-2">Trạng thái: {current.data.order.status}</p><p className="mt-2">Tổng tiền: {formatVnd(current.data.order.total_amount)}</p>
+      {current.data.order.coupon_code && <p>Coupon {current.data.order.coupon_code} · Giảm {formatVnd(current.data.order.discount)}</p>}
       {order.status==='PAID'&&<p role="status" className="mt-4 rounded-lg bg-green-50 p-3 font-semibold text-green-900">Đơn hàng đã thanh toán thành công.</p>}
       {order.status==='PENDING_PAYMENT'&&attempt?.provider==='vnpay'&&<p className="mt-4 rounded-lg bg-stone-50 p-3 text-sm">Đơn đang chờ xác nhận kết quả từ VNPay.</p>}
       {order.status==='PENDING_PAYMENT'&&attempt?.provider!=='vnpay'&&<div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm"><p className="font-semibold">Đơn đã được lưu, bạn có thể thanh toán sau.</p><p className="mt-1">Bạn có thể mở Đơn hàng của tôi để tiếp tục thanh toán.</p><Link to="/catalog" className="mt-2 inline-block underline">Tiếp tục mua sắm</Link></div>}

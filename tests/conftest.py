@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-_LLM_ENV = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "CHATBOT_TIMEOUT_MS", "AURA_LLM_DEBUG")
+_LLM_ENV = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "CHATBOT_TIMEOUT_MS", "AURA_LLM_DEBUG", "AURA_EMBEDDING_MODEL", "AURA_OLLAMA_URL")
 _llm_mocked = ContextVar("pytest_llm_mocked", default=False)
 _sdk_guards = pytest.MonkeyPatch()
 

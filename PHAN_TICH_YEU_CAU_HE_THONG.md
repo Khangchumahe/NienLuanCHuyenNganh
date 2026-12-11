@@ -103,21 +103,21 @@ Các FR/NFR gốc phía trên được giữ nguyên như yêu cầu mục tiêu
 
 | Mã | Trạng thái | Bằng chứng hiện trạng |
 |---|---|---|
-| FR-01 | Làm một phần | `app.py` dùng register/login và session; `database/db.py` băm PBKDF2; `tests/test_seed_accounts.py` kiểm tra đăng nhập. Chưa có đổi mật khẩu/address book; không dùng JWT/OAuth. |
+| FR-01 | Làm một phần | Đăng ký/đăng nhập bằng Flask session, hồ sơ và sổ địa chỉ riêng theo Customer. Checkout chọn địa chỉ đã lưu hoặc nhập tay. Đổi mật khẩu và JWT/OAuth thuộc phạm vi còn lại. |
 | FR-02 | Làm một phần | `app.py:api_products` và `database/db.py:get_all_products` hỗ trợ search/category; RAG lọc giá/size/màu/chất liệu/tồn. Chưa có full-text, sắp xếp theo bán chạy hoặc nhiều bộ lọc storefront. |
 | FR-03 | Làm một phần | `product_social.py` cung cấp review (mỗi Customer tối đa một review/mẫu, có thể tạo/sửa/xóa) và yêu thích; `tests/test_review_backend.py` kiểm tra quyền sở hữu review. Chưa buộc review phải gắn với đơn đã mua, không có ảnh review hoặc phản hồi của cửa hàng; trang chi tiết và size guide hiện có ở `templates/product_detail.html`, `services/size_chart.py`. |
-| FR-04 | Làm một phần | `static/js/app.js` giữ cart phía client; `tests/test_review_backend.py::test_invalid_quantities_are_rejected_without_changing_stock` kiểm tra giới hạn server. Không có coupon/voucher. |
+| FR-04 | Đã làm | React lưu giỏ theo biến thể. Checkout kiểm tra số lượng, lấy giá từ SQLite và áp dụng coupon trong giao dịch tạo đơn. |
 | FR-05 | Làm một phần | `database/db.py:sp_create_order_and_deduct_stock` và `tests/test_review_backend.py` kiểm tra đặt hàng/payment; checkout dùng simulator, chưa có luồng COD hoàn chỉnh hay thông báo giao dịch ngoài giao diện. |
 | FR-06 | Làm một phần | `customer_portal.py` và `services/agentic_tools.py:db_lookup_order_for_customer` có tra đơn; `tests/test_rag_quality.py` kiểm tra auth/ownership. Không có mọi trạng thái hay lịch sử giao dịch/IP theo yêu cầu gốc. |
 | FR-07 | Đã làm | `services/agentic_rag.py`, `static/js/stylist-chat.js`; `tests/test_chat_regression.py` và `tests/test_rag_quality.py` kiểm tra intent, truy xuất, size và guardrails. |
 | FR-08 | Làm một phần | `admin_products.py`, `admin_variants.py` cho CRUD sản phẩm/biến thể và publish toggle; chưa có CRUD danh mục hoặc thư viện ảnh riêng. |
-| FR-09 | Làm một phần | Tồn theo SKU trong `database/db.py`; `admin_dashboard.py` đếm low-stock; chưa có phiếu nhập kho. |
+| FR-09 | Đã làm | Tồn kho theo SKU, cảnh báo tồn thấp và phiếu nhập nhiều SKU cho Admin/Staff. Phiếu và số lượng nhập được ghi cùng giao dịch. |
 | FR-10 | Làm một phần | `admin_orders.py` xem/cập nhật đơn; `tests/test_review_backend.py` kiểm tra webhook/hủy/hoàn tồn. Chưa có workflow vận chuyển/hoàn tiền đầy đủ. |
-| FR-11 | Chưa làm (để phát triển sau) | Không có promotion/coupon model hoặc route trong `database/schema.sql`, `admin_*.py`. |
-| FR-12 | Làm một phần | `app.py:api_sync_rag` được bảo vệ bởi `require_management` nên ADMIN và STAFF được đồng bộ RAG; `services/rag_engine.py:sync_knowledge_base` cập nhật retriever TF-IDF/cosine trong bộ nhớ. `app.py:require_management` cho phép đúng hai role ADMIN/STAFF, còn `tests/test_review_backend.py::test_admin_stats_and_rag_sync_require_existing_admin_role` kiểm tra STAFF bị từ chối tại route ADMIN-only và ADMIN đồng bộ được. Không có vector database hoặc nhật ký hội thoại quản trị. |
-| FR-13 | Làm một phần | `admin_dashboard.py` và `database/db.py:get_db_stats` cung cấp counts/summary/logs; chưa có biểu đồ doanh thu theo thời gian, top seller hay conversion. |
-| FR-14 | Chưa làm (để phát triển sau) | `services/rag_engine.py` dùng lexical weighting/cosine, không tạo embedding hoặc kết nối vector database; `tests/test_rag_quality.py` kiểm tra retriever hiện tại. |
-| FR-15 | Làm một phần | `services/agentic_rag.py` gọi Gemini function-calling để chọn tool và code dựng câu trả lời; `tests/test_chat_regression.py::test_agentic_trace_identifies_gemini_router_with_template_rendering`. Không dùng LLM để viết câu trả lời cuối. |
+| FR-11 | Đã làm | Admin tạo/sửa/bật/tắt coupon phần trăm hoặc cố định, ngưỡng đơn tối thiểu và giới hạn lượt dùng. Customer áp mã tại checkout. |
+| FR-12 | Làm một phần | Admin có thể đồng bộ từ khóa và yêu cầu đồng bộ vector với Ollama khi đã cấu hình. Nhật ký hội thoại quản trị thuộc phạm vi còn lại. |
+| FR-13 | Làm một phần | Dashboard có biểu đồ số lượng bán và doanh thu theo ngày, bộ lọc thời gian và số đơn theo trạng thái. Top sản phẩm và tỷ lệ chuyển đổi thuộc phạm vi còn lại. |
+| FR-14 | Đã triển khai theo cấu hình | Embedding Ollama cho nội dung catalog lưu trong SQLite. sqlite-vec tính cosine và hỗ trợ xếp hạng ngữ nghĩa kết hợp từ khóa. Nhánh này cần bật model trong cấu hình. |
+| FR-15 | Đã làm | Agentic RAG dùng các công cụ truy vấn catalog và Gemini để định tuyến hoặc sinh câu trả lời, kiểm tra câu trả lời theo bằng chứng và dùng mẫu khi cần. |
 | FR-16 | Đã làm | `services/payment_service.py`, `database/db.py:sp_process_payment_webhook`; `tests/test_review_backend.py` kiểm tra checksum, idempotency, OTP và expiry. Đây là simulator, không phải IPN từ gateway thật. |
 | NFR-01 | Làm một phần | `database/schema.sql` có index cho catalog/variants/orders/payments; chưa có benchmark chứng minh `<200ms` ở 10.000 sản phẩm. |
 | NFR-02 | Làm một phần | `app.py:api_ai_chat` hỗ trợ response NDJSON; chưa có đo SLA `<2.5s` hoặc benchmark tải. |

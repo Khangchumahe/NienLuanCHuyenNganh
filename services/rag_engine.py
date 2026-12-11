@@ -13,6 +13,7 @@ import re
 from threading import RLock
 import unicodedata
 from database.db import get_all_products, get_published_rag_catalog
+from services.catalog_vectors import semantic_scores
 from services.rag_rules import (
     HEIGHT, STOP_WORDS, STOCK_QUESTION, WEIGHT, base_product_name, catalog_query, detect_category_hint,
     detect_gender, expand_term_groups, fold, matching_sizes, matching_variants,
@@ -136,6 +137,7 @@ class RAGEngine:
 
         named = self.named_products(query)
         scored = []
+        semantic = semantic_scores(clean_query, [doc['product_id'] for doc in self.knowledge_base])
         for doc in self.knowledge_base:
             if named and doc["product_name"] not in named:
                 continue
@@ -164,6 +166,9 @@ class RAGEngine:
                     original = self._tokenize(group[0])
                     matched_tokens = [word for word in matched_tokens if word not in original] + best
             similarity = self._compute_cosine_similarity(matched_tokens, doc["tokens"])
+            vector_score = semantic.get(doc['product_id'], 0)
+            if vector_score >= 0.50:
+                similarity = max(similarity, round(0.6 * similarity + 0.4 * vector_score, 4))
             if similarity >= MIN_COSINE_CLARIFY_SCORE:
                 scored.append({
                     **doc, "similarity_score": similarity, "rank_score": similarity,

@@ -6,6 +6,7 @@ import threading
 import time
 
 from database.db import get_db_connection
+from services.catalog_vectors import model_name, sync_catalog_vectors
 
 logger = logging.getLogger(__name__)
 EMBEDDED_FIELDS = frozenset({"name", "category_id", "material", "style", "description"})
@@ -31,6 +32,7 @@ class CatalogIndexRefreshService:
                 for attempt in range(1, self.retries + 1):
                     try:
                         count = self.rag_service.sync_knowledge_base()
+                        sync_catalog_vectors()
                         logger.info("RAG index refresh complete reason=%s product_count=%s", reason, count)
                         break
                     except Exception:
@@ -51,6 +53,8 @@ class CatalogIndexRefreshService:
             logger.warning("RAG catalog/index count mismatch database=%s index=%s; scheduling rebuild", database_count, index_count)
             self.schedule("startup_count_mismatch")
             return False
+        if model_name():
+            self.schedule("startup_vector_sync")
         logger.info("RAG catalog/index count consistent published_products=%s", database_count)
         return True
 

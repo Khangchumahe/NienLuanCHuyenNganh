@@ -22,9 +22,10 @@ export function verifyQuote(cart,previous,freshProducts) {
   }
   return fresh;
 }
-async function request(path,{body,csrfToken,fetcher=fetch,signal}={}) {
+async function request(path,{body,csrfToken,fetcher=fetch,signal,idempotencyKey}={}) {
   if(body!==undefined&&(typeof csrfToken!=='string'||!csrfToken.trim()))throw new CheckoutError('Thiếu CSRF token. Kiểm tra lại phiên đăng nhập.');
   const headers={Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json','X-CSRF-Token':csrfToken}:{})};
+  if(idempotencyKey && body !== undefined) headers['Idempotency-Key']=idempotencyKey;
   let res,payload;
   try{
     res=await fetcher(path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers,signal:signal??AbortSignal.timeout(20000),...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -42,7 +43,7 @@ export async function createCheckout(body,csrfToken,options={}) {
     throw new CheckoutError('Phản hồi tạo đơn thiếu thông tin xác nhận.',{uncertain:true});
   }
   // The simulator's checksum and gateway-shaped payload are deliberately not persisted.
-  return {orderId:data.order_id,orderCode:data.order_code,transactionCode:data.transaction_code,total:data.total_amount,status:data.status};
+  return {orderId:data.order_id,orderCode:data.order_code,transactionCode:data.transaction_code,total:data.total_amount,status:data.status,...(data.coupon_code?{couponCode:data.coupon_code,discount:data.discount}:{})};
 }
 // The server scopes this list to the current CUSTOMER; no client-supplied user ID.
 export async function readCustomerOrders(options={}) {

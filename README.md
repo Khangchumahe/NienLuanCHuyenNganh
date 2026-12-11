@@ -257,7 +257,7 @@ Transaction tạo đơn dùng `BEGIN IMMEDIATE`/rollback trong Python. SQLite tr
    * *"Tôi cao 1m70 nặng 65kg muốn tìm áo sơ mi đi làm"*
    * *"Gợi ý áo khoác chống nước đi phượt"*
    * *"Tìm đầm lụa dự tiệc cưới thanh lịch che khuyết điểm"*
-3. Chatbot truy vấn SQLite và trả lời bằng template; khi có `GEMINI_API_KEY`, Gemini chỉ chọn function/tool, còn câu trả lời và sản phẩm được dựng từ kết quả đã kiểm chứng trong DB. Bấm thẻ sản phẩm để xem chi tiết.
+3. Chatbot truy vấn SQLite và có thể trả lời bằng mẫu. Khi cấu hình Gemini ở chế độ auto, Gemini có thể chọn công cụ và sinh câu trả lời. Bộ xác minh kiểm tra nội dung dựa trên dữ liệu truy xuất và thay bằng mẫu khi cần. Bấm thẻ sản phẩm để xem chi tiết.
 
 ### 🔍 4.4. Công Cụ RAG Inspector (Minh Chứng Kỹ Thuật)
 * Ở đầu cửa sổ Chatbot, bấm nút **"RAG Trace"**.
@@ -320,3 +320,23 @@ Trước demo, cấu hình `.env`, chạy `python seed_accounts.py`, rồi khở
 ### Đánh giá RAG, retry và deploy
 
 Hướng dẫn evaluator ngoại vi (cài riêng, selfcheck, offline/dry-run, resume) nằm tại [`evaluation/README.md`](evaluation/README.md). Kết quả và giới hạn hiện tại: [`docs/EVALUATION.md`](docs/EVALUATION.md), [`docs/VERIFICATION.md`](docs/VERIFICATION.md), [`docs/DEPLOYMENT_FEASIBILITY.md`](docs/DEPLOYMENT_FEASIBILITY.md).
+
+## Quản trị và sổ địa chỉ trên React
+
+- Admin mở **Dashboard quản trị** để chọn khoảng ngày và xem biểu đồ số lượng bán, doanh thu. Số liệu tính theo ngày tạo đơn ở múi giờ Việt Nam, gồm đơn đã thanh toán, đang giao và đã giao.
+- Admin mở **Coupon** để tạo, sửa hoặc tắt mã giảm theo phần trăm hoặc số tiền cố định. Có thể đặt giá trị đơn tối thiểu và giới hạn lượt dùng. Khách nhập mã tại checkout, rồi thấy mức giảm và số phải trả trước khi mở màn thanh toán. Đơn đang chờ giữ một lượt, đơn đã hủy hoặc hoàn tiền trả lại lượt đó.
+- Admin hoặc Staff mở **Phiếu nhập kho**, nhập số phiếu duy nhất cùng các SKU và số lượng. Tồn kho và lịch sử phiếu được lưu trong cùng giao dịch. Gửi lại cùng số phiếu và nội dung trả về phiếu đã lưu.
+- Customer mở **Tài khoản → Sổ địa chỉ** để thêm, sửa, xóa hoặc đặt địa chỉ mặc định. Checkout điền địa chỉ mặc định và cho phép chọn địa chỉ khác hoặc nhập tay. Đơn đã tạo giữ bản sao thông tin giao hàng.
+
+### Bật truy xuất ngữ nghĩa bằng SQLite và sqlite-vec
+
+Khởi động Ollama, chạy `ollama pull bge-m3` và đặt các biến sau trong `.env` của Flask.
+
+```dotenv
+AURA_EMBEDDING_MODEL=bge-m3
+AURA_OLLAMA_URL=http://127.0.0.1:11434
+```
+
+Nếu chạy Flask trong container, đặt `AURA_OLLAMA_URL` thành địa chỉ dịch vụ Ollama mà container truy cập được. Khởi động Flask hoặc bấm **Thống kê SQL & RAG → Đồng bộ RAG** để tạo embedding nền cho sản phẩm đang công bố. Các vector lưu trong SQLite và sqlite-vec tính độ tương đồng cosine. Stylist kết hợp điểm đó với truy vấn từ khóa, rồi kiểm tra giá, size và tồn kho từ dữ liệu hiện hành. Khi thiếu model, chưa có vector hoặc Ollama không phản hồi, hệ thống dùng xếp hạng từ khóa. Đổi model sẽ lập chỉ mục lại các sản phẩm đang công bố.
+
+Trang **Thống kê SQL & RAG** hiển thị model và số sản phẩm đã lập chỉ mục. Có thể đối chiếu thêm bằng câu lệnh SQLite `SELECT model, COUNT(*) FROM catalog_embeddings GROUP BY model;`. Thiết lập này dùng mô hình Ollama và bộ truy xuất mới, vì vậy số liệu thực nghiệm từ các phiên bản trước cần ghi cùng phiên bản và cấu hình đã chạy.
