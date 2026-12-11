@@ -261,7 +261,7 @@ Transaction tạo đơn dùng `BEGIN IMMEDIATE`/rollback trong Python. SQLite tr
 
 ### 🔍 4.4. Công Cụ RAG Inspector (Minh Chứng Kỹ Thuật)
 * Ở đầu cửa sổ Chatbot, bấm nút **"RAG Trace"**.
-* Trace hiển thị `generation_mode`: `template` hoặc `llm_router + template_render`, cùng query tokens, tool calls, sản phẩm truy xuất và điểm cosine. Hệ thống dùng TF-IDF-style lexical weighting + cosine trên SQLite, kèm bộ lọc số đo/size, giá, màu, chất liệu, danh mục và tồn kho; không dùng embedding hay vector database.
+* Trace hiển thị chế độ tạo câu trả lời, lời gọi công cụ và bằng chứng truy xuất. RAG lọc theo số đo, size, giá, màu, chất liệu, danh mục và tồn kho. Khi cấu hình Ollama, điểm cosine từ sqlite-vec bổ sung cho xếp hạng từ khóa.
 
 ### ⚡ 4.5. Kiểm Tra CSDL SQL & Triggers (SQL Audit)
 * Trên thanh menu chính, bấm nút **"SQL & Triggers"**.

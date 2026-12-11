@@ -40,7 +40,7 @@ Tài liệu này giữ các FR/NFR ban đầu làm mục tiêu yêu cầu; khôn
   * **Trích xuất thông tin & Gợi ý:** Tìm sản phẩm phù hợp, chuyển context cho logic trả lời và kèm liên kết trực tiếp đến sản phẩm.
   * **Giới hạn phạm vi (Guardrails):** Chatbot chỉ trả lời các câu hỏi liên quan đến sản phẩm, tư vấn thời trang, chính sách đổi trả, hướng dẫn mua hàng của cửa hàng; từ chối trả lời các chủ đề ngoài phạm vi.
 
-  **Hiện trạng:** catalog được dựng trong bộ nhớ từ SQLite; truy xuất dùng lexical weighting kiểu TF-IDF kết hợp cosine similarity và bộ lọc catalog, không dùng embedding/vector database. Khi có Gemini key, Gemini chỉ chọn function/tool; Python render câu trả lời từ kết quả SQLite. Nếu không có key, dùng template/local rules.
+  **Hiện trạng:** truy xuất dựa trên từ khóa và bộ lọc catalog. Khi bật model Ollama, SQLite lưu embedding và sqlite-vec chấm điểm cosine để bổ sung xếp hạng. Gemini có thể chọn công cụ hoặc sinh câu trả lời trong chế độ auto. Chế độ rules dùng mẫu từ dữ liệu SQLite.
 
 ---
 
@@ -177,9 +177,9 @@ Trừ kho/hoàn kho do Python transaction xử lý; trigger không tự giảm k
 
 ---
 
-## 6. KIẾN TRÚC RAG MỤC TIÊU TRONG YÊU CẦU GỐC (CHƯA TRIỂN KHAI)
+## 6. KIẾN TRÚC RAG MỤC TIÊU TRONG YÊU CẦU GỐC
 
-Sơ đồ dưới đây giữ lại yêu cầu gốc về embedding/vector DB; đây là kiến trúc mục tiêu để phát triển sau, không phải mô tả hệ thống đang chạy.
+Sơ đồ giữ lại phương án ChromaDB trong yêu cầu gốc. Bản hiện tại triển khai lưu trữ vector bằng SQLite và sqlite-vec, chi tiết ở mục 6.1.
 
 ```
 [Người dùng đặt câu hỏi]
@@ -211,4 +211,6 @@ Sơ đồ dưới đây giữ lại yêu cầu gốc về embedding/vector DB; �
 
 ### 6.1. Luồng RAG đang triển khai
 
-`services/rag_engine.py` đồng bộ catalog từ SQLite vào bộ nhớ, tạo token và trọng số từ vựng kiểu TF-IDF, tính cosine similarity, rồi áp bộ lọc số đo, giá, màu, size, chất liệu và tồn kho. Không tạo embedding và không kết nối vector database. `services/agentic_rag.py` dùng Gemini (nếu có `GEMINI_API_KEY`) để chọn function/tool; Python xác minh đối số, lấy dữ liệu từ SQLite và dựng câu trả lời. Khi không có key hoặc không dùng router Gemini, trace hiển thị `generation_mode: template`; khi Gemini chọn tool và kết quả được dựng theo template, trace hiển thị `generation_mode: llm_router + template_render`.
+SQLite lưu catalog và embedding của sản phẩm đang công bố. `services/catalog_vectors.py` gửi dữ liệu mô tả đến Ollama, lưu vector theo model và đánh dấu cần cập nhật khi nội dung sản phẩm thay đổi. Khi có vector hợp lệ, `services/rag_engine.py` kết hợp điểm cosine từ sqlite-vec với điểm từ vựng. Các bộ lọc kiểm tra giá, size, màu, số đo, chất liệu và tồn kho từ SQLite tại thời điểm truy vấn.
+
+`services/agentic_rag.py` dùng Gemini khi cấu hình chế độ auto để chọn công cụ hoặc sinh câu trả lời. Bộ xác minh kiểm tra câu trả lời dựa trên kết quả công cụ. Hệ thống có thể dùng mẫu khi chạy chế độ rules hoặc khi cần dự phòng.
