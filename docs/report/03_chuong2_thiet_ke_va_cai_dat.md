@@ -165,6 +165,7 @@ Lược đồ trên SQLite mới sau khi áp dụng các bước nâng cấp g�
 
 ```mermaid
 erDiagram
+  direction LR
   categories ||--o{ products : "phân nhóm"
   products ||--o{ product_variants : "có SKU"
   products ||--o| catalog_embeddings : "có embedding"
@@ -184,6 +185,7 @@ Hình 2.5. Quan hệ dữ liệu catalog, tài khoản và đơn hàng
 
 ```mermaid
 erDiagram
+  direction LR
   orders ||--o{ payments : "có khoản thanh toán"
   orders ||--o| gateway_attempts : "có lượt cổng hiện hành"
   payments ||--o| gateway_attempts : "liên kết tham chiếu"

@@ -14,9 +14,9 @@ Bảng 4.1. Đối chiếu kết quả với mục tiêu
 
 ## 4.2. Hạn chế và hướng phát triển
 
-Dữ liệu demo có quy mô giới hạn và bộ đánh giá phát triển đã phục vụ điều chỉnh hệ thống. Kết quả chưa bao quát phân bố nhu cầu người mua thật. Hướng phát triển là xây dựng tập đánh giá độc lập đã duyệt, so sánh hai cấu hình truy xuất trên cùng dữ liệu và chấm tách theo nguồn câu trả lời. Kết quả cần kèm tỷ lệ đủ điểm và các lỗi dịch vụ.
+Dữ liệu demo và tập phát triển chưa bao quát nhu cầu người mua thật. Cần xây dựng tập đánh giá độc lập đã duyệt, so sánh hai cấu hình truy xuất trên cùng dữ liệu và chấm theo từng nguồn câu trả lời. Báo cáo đánh giá cần ghi tỷ lệ đủ điểm và lỗi dịch vụ.
 
-Luồng VNPay có bằng chứng tự động cho các nhánh thành công, thất bại và chờ đối soát. Nghiệm thu cần đối chiếu cùng tham chiếu và số tiền trên cửa hàng và cổng. Khi mở rộng triển khai, cần đo thời gian đáp ứng, tỷ lệ lỗi và hành vi khi nhiều khách cùng cập nhật kho hoặc đối soát. Kết quả thử tải là căn cứ xem xét điều chỉnh tầng lưu trữ và cấu hình phục vụ.
+Kiểm thử tự động VNPay bao phủ thành công, thất bại và chờ đối soát. Nghiệm thu cần đối chiếu cùng tham chiếu và số tiền tại cửa hàng và cổng. Khi mở rộng, đo độ trễ, tỷ lệ lỗi và tranh chấp khi cập nhật kho hoặc đối soát để đánh giá tầng lưu trữ và cấu hình phục vụ.
 
 # TÀI LIỆU THAM KHẢO
 

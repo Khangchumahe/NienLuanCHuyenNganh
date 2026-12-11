@@ -68,11 +68,11 @@ flowchart TB
   G["Khách vãng lai"]
   C["Customer"]
   V["VNPay Sandbox"]
-  A(["Tài khoản và catalog – UC-01 đến UC-05"])
-  B(["Địa chỉ, đặt hàng và quản lý đơn – UC-06 đến UC-08, UC-10"])
-  P(["Thanh toán – UC-09"])
-  D(["Tương tác và hồ sơ – UC-11, UC-12, UC-20"])
-  S(["Tư vấn Stylist – UC-13"])
+  A(["Catalog, tài khoản · UC-01–05"])
+  B(["Mua hàng · UC-06–08, 10"])
+  P(["Thanh toán · UC-09"])
+  D(["Hồ sơ, tương tác · UC-11, 12, 20"])
+  S(["Stylist · UC-13"])
   G --- A
   G --- S
   C --- A
@@ -88,10 +88,10 @@ Hình 1.1. Use Case của khách và cổng thanh toán
 flowchart TB
   S["Staff"]
   A["Admin"]
-  K(["Catalog và tồn – UC-14"])
-  P(["Nhập kho và xử lý đơn – UC-15, UC-16"])
-  C(["Coupon và doanh số – UC-17, UC-18"])
-  R(["Chỉ mục và giám sát – UC-19, UC-21"])
+  K(["Catalog, tồn · UC-14"])
+  P(["Kho, đơn · UC-15, 16"])
+  C(["Coupon, doanh số · UC-17, 18"])
+  R(["Chỉ mục, giám sát · UC-19, 21"])
   S --- K
   S --- P
   A --- K

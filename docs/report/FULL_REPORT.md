@@ -57,7 +57,8 @@ Nhóm thực hiện trân trọng cảm ơn quý thầy cô Khoa Công nghệ ph
 - Lời cảm ơn
 - Danh mục hình ảnh
 - Danh mục bảng biểu
-- Tóm lược và Abstract
+- Tóm lược
+- Abstract
 - Giới thiệu
 - Chương 1. Mô tả bài toán
 - Chương 2. Thiết kế và cài đặt giải pháp
@@ -244,11 +245,11 @@ flowchart TB
   G["Khách vãng lai"]
   C["Customer"]
   V["VNPay Sandbox"]
-  A(["Tài khoản và catalog – UC-01 đến UC-05"])
-  B(["Địa chỉ, đặt hàng và quản lý đơn – UC-06 đến UC-08, UC-10"])
-  P(["Thanh toán – UC-09"])
-  D(["Tương tác và hồ sơ – UC-11, UC-12, UC-20"])
-  S(["Tư vấn Stylist – UC-13"])
+  A(["Catalog, tài khoản · UC-01–05"])
+  B(["Mua hàng · UC-06–08, 10"])
+  P(["Thanh toán · UC-09"])
+  D(["Hồ sơ, tương tác · UC-11, 12, 20"])
+  S(["Stylist · UC-13"])
   G --- A
   G --- S
   C --- A
@@ -264,10 +265,10 @@ Hình 1.1. Use Case của khách và cổng thanh toán
 flowchart TB
   S["Staff"]
   A["Admin"]
-  K(["Catalog và tồn – UC-14"])
-  P(["Nhập kho và xử lý đơn – UC-15, UC-16"])
-  C(["Coupon và doanh số – UC-17, UC-18"])
-  R(["Chỉ mục và giám sát – UC-19, UC-21"])
+  K(["Catalog, tồn · UC-14"])
+  P(["Kho, đơn · UC-15, 16"])
+  C(["Coupon, doanh số · UC-17, 18"])
+  R(["Chỉ mục, giám sát · UC-19, 21"])
   S --- K
   S --- P
   A --- K
@@ -623,6 +624,7 @@ Lược đồ trên SQLite mới sau khi áp dụng các bước nâng cấp g�
 
 ```mermaid
 erDiagram
+  direction LR
   categories ||--o{ products : "phân nhóm"
   products ||--o{ product_variants : "có SKU"
   products ||--o| catalog_embeddings : "có embedding"
@@ -642,6 +644,7 @@ Hình 2.5. Quan hệ dữ liệu catalog, tài khoản và đơn hàng
 
 ```mermaid
 erDiagram
+  direction LR
   orders ||--o{ payments : "có khoản thanh toán"
   orders ||--o| gateway_attempts : "có lượt cổng hiện hành"
   payments ||--o| gateway_attempts : "liên kết tham chiếu"
@@ -855,9 +858,9 @@ Bảng 4.1. Đối chiếu kết quả với mục tiêu
 
 ## 4.2. Hạn chế và hướng phát triển
 
-Dữ liệu demo có quy mô giới hạn và bộ đánh giá phát triển đã phục vụ điều chỉnh hệ thống. Kết quả chưa bao quát phân bố nhu cầu người mua thật. Hướng phát triển là xây dựng tập đánh giá độc lập đã duyệt, so sánh hai cấu hình truy xuất trên cùng dữ liệu và chấm tách theo nguồn câu trả lời. Kết quả cần kèm tỷ lệ đủ điểm và các lỗi dịch vụ.
+Dữ liệu demo và tập phát triển chưa bao quát nhu cầu người mua thật. Cần xây dựng tập đánh giá độc lập đã duyệt, so sánh hai cấu hình truy xuất trên cùng dữ liệu và chấm theo từng nguồn câu trả lời. Báo cáo đánh giá cần ghi tỷ lệ đủ điểm và lỗi dịch vụ.
 
-Luồng VNPay có bằng chứng tự động cho các nhánh thành công, thất bại và chờ đối soát. Nghiệm thu cần đối chiếu cùng tham chiếu và số tiền trên cửa hàng và cổng. Khi mở rộng triển khai, cần đo thời gian đáp ứng, tỷ lệ lỗi và hành vi khi nhiều khách cùng cập nhật kho hoặc đối soát. Kết quả thử tải là căn cứ xem xét điều chỉnh tầng lưu trữ và cấu hình phục vụ.
+Kiểm thử tự động VNPay bao phủ thành công, thất bại và chờ đối soát. Nghiệm thu cần đối chiếu cùng tham chiếu và số tiền tại cửa hàng và cổng. Khi mở rộng, đo độ trễ, tỷ lệ lỗi và tranh chấp khi cập nhật kho hoặc đối soát để đánh giá tầng lưu trữ và cấu hình phục vụ.
 
 # TÀI LIỆU THAM KHẢO
 

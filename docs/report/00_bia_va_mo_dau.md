@@ -57,7 +57,8 @@ Nhóm thực hiện trân trọng cảm ơn quý thầy cô Khoa Công nghệ ph
 - Lời cảm ơn
 - Danh mục hình ảnh
 - Danh mục bảng biểu
-- Tóm lược và Abstract
+- Tóm lược
+- Abstract
 - Giới thiệu
 - Chương 1. Mô tả bài toán
 - Chương 2. Thiết kế và cài đặt giải pháp
