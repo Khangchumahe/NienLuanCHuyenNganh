@@ -1108,6 +1108,7 @@ def main():
     artifacts=args.report_root.resolve()/(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")+"-"+marker[:8])
     artifacts.mkdir(parents=True)
     results=[]
+    expected_cases=0
     runner_errors=[]
     backend=frontend=None
     started=time.monotonic()
@@ -1134,7 +1135,7 @@ def main():
                         try:
                             suite=Suite(browser,expect,db,base,artifacts)
                             results=suite.results
-                            for name,case in [
+                            cases = [
                                 ("catalog_stylist",suite.catalog_stylist),
                                 ("authentication",suite.auth),
                                 ("customer_profile",suite.customer_profile),
@@ -1155,7 +1156,9 @@ def main():
                                 ("responsive_smoke",suite.responsive_smoke),
                                 ("stylist_demo_context",suite.stylist_demo_context),
                                 ("addresses_coupons_and_receipts",suite.addresses_coupons_and_receipts),
-                            ]:
+                            ]
+                            expected_cases = len(cases)
+                            for name,case in cases:
                                 suite.run(name,case)
                             results=suite.results
                         finally:
@@ -1175,7 +1178,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==19 and report["failed"]==0 and not runner_errors else 1
+    return 0 if expected_cases > 0 and report["passed"] == expected_cases and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())
