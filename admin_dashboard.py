@@ -1,12 +1,14 @@
 """Admin dashboard and shared management pages for staff and admins."""
-from datetime import datetime, timedelta, timezone
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
 
 from flask import (
     render_template,
     jsonify,
     redirect,
     url_for,
-    abort
+    abort,
+    request
 )
 
 from database.db import get_db_connection
@@ -196,3 +198,48 @@ def register_admin_dashboard_routes(app, require_admin, current_user):
 
         finally:
             conn.close()
+
+
+    @app.get('/api/admin/dashboard/sales')
+    @require_admin
+    def admin_dashboard_sales():
+        today = datetime.now(timezone(timedelta(hours=7))).date()
+        period = request.args.get('period', 'day')
+        end = today
+        if period == 'day':
+            start = today
+        elif period == 'week':
+            start = today - timedelta(days=today.weekday())
+        elif period == 'month':
+            start = today.replace(day=1)
+        elif period == 'custom':
+            try:
+                start = date.fromisoformat(request.args.get('start', ''))
+                end = date.fromisoformat(request.args.get('end', ''))
+            except ValueError:
+                return jsonify(success=False, error='Chọn ngày bắt đầu và kết thúc hợp lệ.'), 400
+        else:
+            return jsonify(success=False, error='Khoảng thời gian không hợp lệ.'), 400
+        span = (end - start).days
+        if not 0 <= span <= 90 or end > today:
+            return jsonify(success=False, error='Chọn tối đa 91 ngày, kết thúc từ hôm nay trở về trước.'), 400
+
+        with closing(get_db_connection()) as conn:
+            rows = conn.execute("""
+                WITH order_units AS (
+                    SELECT order_id, SUM(quantity) AS units FROM order_items GROUP BY order_id
+                )
+                SELECT date(o.created_at, '+7 hours') AS day,
+                    SUM(o.total_amount) AS revenue, SUM(COALESCE(u.units, 0)) AS units
+                FROM orders o LEFT JOIN order_units u ON u.order_id = o.id
+                WHERE o.status IN ('PAID', 'SHIPPING', 'DELIVERED')
+                    AND date(o.created_at, '+7 hours') BETWEEN ? AND ?
+                GROUP BY day
+            """, (start.isoformat(), end.isoformat()))
+            by_day = {row['day']: dict(row) for row in rows}
+        days = []
+        for offset in range(span + 1):
+            day = (start + timedelta(days=offset)).isoformat()
+            days.append(by_day.get(day, {'day': day, 'revenue': 0, 'units': 0}))
+        return jsonify(success=True, start=start.isoformat(), end=end.isoformat(),
+                       units=sum(row['units'] for row in days), days=days)

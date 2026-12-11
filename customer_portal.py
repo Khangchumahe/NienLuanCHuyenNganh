@@ -1,6 +1,8 @@
 """AURA customer portal: customer-owned orders and profile, without changing admin endpoints."""
 from contextlib import closing
+import re
 import sqlite3
+from services.coupons import coupon_code
 from flask import render_template, jsonify, request, g
 from database.db import get_db_connection, sp_create_order_and_deduct_stock, sp_process_payment_webhook
 from services import official_gateway as gateway
@@ -53,7 +55,11 @@ def register_customer_routes(app, require_login, require_csrf):
                 if row and row['amount'] == order['total_amount']:
                     payment = dict(row)
             gateway = c.execute('SELECT provider,state FROM gateway_attempts WHERE order_id=?', (order_id,)).fetchone()
-            return jsonify(success=True, order=dict(order), items=[dict(x) for x in items],
+            order_data = dict(order)
+            coupon = c.execute("SELECT code,discount FROM order_coupons WHERE order_id=?", (order_id,)).fetchone()
+            if coupon:
+                order_data.update(coupon_code=coupon['code'], discount=coupon['discount'])
+            return jsonify(success=True, order=order_data, items=[dict(x) for x in items],
                            history=[dict(x) for x in history], payment=payment,
                            **({'gateway':dict(gateway)} if gateway else {}))
         finally:
@@ -138,12 +144,22 @@ def register_customer_routes(app, require_login, require_csrf):
         checkout, validation_error = validate_checkout(normalized_data)
         if validation_error:
             return jsonify(success=False, error=validation_error, error_code='INVALID_CHECKOUT'), 400
+        key = request.headers.get('Idempotency-Key')
+        if key is not None and not re.fullmatch(r'[A-Za-z0-9_-]{16,80}', key):
+            return jsonify(success=False, error='Mã yêu cầu đặt hàng không hợp lệ.'), 400
+        try:
+            raw_coupon = normalized_data.get('coupon_code', '')
+            coupon = coupon_code(raw_coupon) if raw_coupon != '' else None
+        except ValueError as exc:
+            return jsonify(success=False, error=str(exc), error_code='INVALID_COUPON'), 400
         result = sp_create_order_and_deduct_stock(
             checkout['customer'], checkout['items'], checkout['payment_method'],
-            customer_user_id=g.user['id'],
+            customer_user_id=g.user['id'], coupon=coupon, request_key=key,
         )
         if not result['success']:
-            return jsonify(result), (409 if result.get('error_code') in ('OUT_OF_STOCK', 'PENDING_ORDER_LIMIT') else 400)
+            return jsonify(result), (409 if result.get('error_code') in ('OUT_OF_STOCK', 'PENDING_ORDER_LIMIT', 'CHECKOUT_KEY_CONFLICT') else 400)
+        if result.get('duplicate'):
+            return jsonify(result), 200
         from app import _finalize_checkout_response, _sync_catalog_in_background
         _finalize_checkout_response(result, checkout['customer'], checkout['items'])
         _sync_catalog_in_background('customer checkout stock deduction')

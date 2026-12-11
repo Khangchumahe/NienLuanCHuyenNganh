@@ -36,7 +36,7 @@ export const MANAGEMENT_ROLES=['ADMIN','STAFF'];
 export const ORDER_STATES=['PENDING_PAYMENT','PAID','SHIPPING','DELIVERED','CANCELLED','REFUNDED'];
 export const nextStates=status=>status==='PENDING_PAYMENT'?['CANCELLED']:status==='PAID'?['SHIPPING','CANCELLED','REFUNDED']:status==='SHIPPING'?['DELIVERED']:[];
 export function managementNav(role){
-  return [...(role==='ADMIN'?[{to:'/admin/dashboard',label:'Dashboard quản trị'},{to:'/admin/system',label:'Thống kê SQL & RAG'}]:[]),...(MANAGEMENT_ROLES.includes(role)?[{to:'/manage/products',label:'Quản lý sản phẩm và tồn kho'},{to:'/manage/orders',label:'Quản lý đơn hàng'}]:[])];
+  return [...(role==='ADMIN'?[{to:'/admin/dashboard',label:'Dashboard quản trị'},{to:'/admin/system',label:'Thống kê SQL & RAG'},{to:'/manage/coupons',label:'Coupon'}]:[]),...(MANAGEMENT_ROLES.includes(role)?[{to:'/manage/products',label:'Quản lý sản phẩm và tồn kho'},{to:'/manage/orders',label:'Quản lý đơn hàng'},{to:'/manage/stock-receipts',label:'Phiếu nhập kho'}]:[])];
 }
 export function stockValue(value){
   if(typeof value==='string'&&!/^\d+$/.test(value.trim()))throw new ApiError('Tồn kho phải là số nguyên không âm.');

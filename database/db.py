@@ -13,6 +13,7 @@ import hmac
 import secrets
 import threading
 import importlib.util
+from services.coupons import discount_for
 from services.rag_rules import fold, has_fabric, normalize_size
 
 DB_PATH = os.environ.get('AURA_DB_PATH') or os.path.join(os.path.dirname(__file__), 'store.db')
@@ -427,7 +428,7 @@ def seed_sample_data():
 # CÁC HÀM MÔ PHỎNG STORED PROCEDURE & ACID TRANSACTIONS
 # ========================================================
 
-def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="VIRTUAL_SANDBOX",customer_user_id=None):
+def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="VIRTUAL_SANDBOX",customer_user_id=None, *, coupon=None, request_key=None):
     """
     Thủ tục mô phỏng Stored Procedure tạo đơn hàng và trừ kho an toàn (ACID Transaction).
     Nếu bất kỳ biến thể nào không đủ tồn kho, Transaction sẽ ROLLBACK ngay lập tức.
@@ -457,10 +458,28 @@ def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="
         return {'success': False, 'error_code': 'INVALID_CHECKOUT', 'error': 'Thiếu tên, số điện thoại hoặc địa chỉ.'}
     if payment_method not in ('ZALOPAY_SANDBOX', 'MOMO_SANDBOX', 'VIRTUAL_SANDBOX', 'COD'):
         return {'success': False, 'error_code': 'INVALID_CHECKOUT', 'error': 'Phương thức thanh toán không hợp lệ.'}
+    fingerprint = None
+    if request_key:
+        payload = (name, phone, address, payment_method, sorted(quantities.items()), coupon)
+        fingerprint = hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode()).hexdigest()
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
         cursor.execute("BEGIN IMMEDIATE")
+        if fingerprint:
+            previous = cursor.execute("""SELECT a.request_hash,o.id AS order_id,o.order_code,o.status,
+                    o.total_amount,p.transaction_code,c.code AS coupon_code,c.discount
+                FROM checkout_attempts a JOIN orders o ON o.id=a.order_id
+                JOIN payments p ON p.order_id=o.id LEFT JOIN order_coupons c ON c.order_id=o.id
+                WHERE a.user_id=? AND a.request_key=? ORDER BY p.id LIMIT 1""",
+                (customer_user_id, request_key)).fetchone()
+            if previous:
+                if previous['request_hash'] != fingerprint:
+                    return {'success': False, 'error_code': 'CHECKOUT_KEY_CONFLICT',
+                            'error': 'Mã yêu cầu đã dùng cho giỏ hàng hoặc thông tin khác.'}
+                receipt = dict(previous)
+                del receipt['request_hash']
+                return {'success': True, 'duplicate': True, **receipt}
         if customer_user_id is not None:
             pending = cursor.execute("""SELECT COUNT(*) FROM customer_order_links l
                 JOIN orders o ON o.id=l.order_id WHERE l.user_id=? AND o.status='PENDING_PAYMENT'""",
@@ -494,6 +513,15 @@ def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="
                 'unit_price': price, 'subtotal': subtotal,
             })
 
+        discount = 0
+        if coupon:
+            try:
+                coupon_id, discount = discount_for(conn, coupon, total_amount)
+            except ValueError as exc:
+                conn.rollback()
+                return {'success': False, 'error_code': 'INVALID_COUPON', 'error': str(exc)}
+            total_amount -= discount
+
         order_code = f"ORD-{uuid.uuid4().hex[:10].upper()}"
         cursor.execute("""
             INSERT INTO orders (order_code, customer_name, customer_phone, customer_address,
@@ -526,10 +554,16 @@ def sp_create_order_and_deduct_stock(customer_info, cart_items, payment_method="
                 "INSERT INTO customer_order_links (order_id, user_id) VALUES (?, ?)",
                 (order_id, customer_user_id),
             )
+        if coupon:
+            cursor.execute("INSERT INTO order_coupons VALUES (?,?,?,?)", (order_id, coupon_id, coupon, discount))
+        if fingerprint:
+            cursor.execute("INSERT INTO checkout_attempts VALUES (?,?,?,?)",
+                           (customer_user_id, request_key, fingerprint, order_id))
         conn.commit()
         return {
             'success': True, 'order_id': order_id, 'order_code': order_code,
             'transaction_code': trans_code, 'total_amount': total_amount,
+            **({'coupon_code': coupon, 'discount': discount} if coupon else {}),
         }
     except ValueError as e:
         conn.rollback()
@@ -647,9 +681,10 @@ def expire_pending_orders(now=None):
     return count
 
 
-def get_published_rag_catalog():
+def get_published_rag_catalog(conn=None):
     """Return only the relatively stable text used to build the lexical RAG index."""
-    conn = get_db_connection()
+    own_connection = conn is None
+    conn = conn or get_db_connection()
     try:
         rows = conn.execute("""
             SELECT p.id, p.name, c.name AS category_name,
@@ -659,7 +694,8 @@ def get_published_rag_catalog():
         """).fetchall()
         return [dict(row) for row in rows]
     finally:
-        conn.close()
+        if own_connection:
+            conn.close()
 
 
 def get_all_products(category_id=None, search=None):

@@ -14,6 +14,9 @@ import ManageProducts from './pages/ManageProducts';
 import ManageVariants from './pages/ManageVariants';
 import {ManageOrders,ManageOrderDetail} from './pages/ManageOrders';
 import AdminSystem from './pages/AdminSystem';
+import AddressBook from './pages/AddressBook';
+import ManageCoupons from './pages/ManageCoupons';
+import StockReceipts from './pages/StockReceipts';
 
 import { LiveHome, LiveCatalog, LiveDetail } from './pages/LiveCatalog';
 import ChatbotWidget from './pages/ChabotWidget';
@@ -37,6 +40,9 @@ const ROUTES = [
   { path: '/login', component: LoginPage, bare: true },
   { path: '/account', component: SessionAccount, auth: true },
   { path: '/profile', component: () => <SessionAccount profile />, auth: true },
+  { path: '/addresses', component: AddressBook, auth: true, roles: ['CUSTOMER'] },
+  { path: '/manage/coupons', component: ManageCoupons, auth: true, roles: ['ADMIN'] },
+  { path: '/manage/stock-receipts', component: StockReceipts, auth: true, roles: ['ADMIN', 'STAFF'] },
   { path: '/order', component: CustomerOrders, auth: true },
   { path: '/order/:id', component: CheckoutOrder, auth: true },
   { path: '/admin/dashboard', component: AdminDashboard, auth:true, roles:['ADMIN'] },

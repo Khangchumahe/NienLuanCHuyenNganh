@@ -31,6 +31,7 @@ from database.db import (
 )
 init_db()
 from services.rag_engine import rag_service
+from services.catalog_vectors import model_name, vector_index_status
 from services.product_catalog_service import CatalogIndexRefreshService, ProductCatalogService
 rag_index_refresh_service = CatalogIndexRefreshService(rag_service)
 product_catalog_service = ProductCatalogService(rag_index_refresh_service)
@@ -160,7 +161,7 @@ def add_security_headers(response):
     if origin and origin in _cors_origins and CORS is None:
         response.headers['Access-Control-Allow-Origin'] = origin
         response.headers['Access-Control-Allow-Credentials'] = 'true'
-        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRF-Token'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-CSRF-Token, Idempotency-Key'
         response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, PATCH, DELETE, OPTIONS'
         response.headers.add('Vary', 'Origin')
     return response
@@ -728,14 +729,20 @@ def api_ai_chat():
 def api_sync_rag():
     """Đồng bộ lại Knowledge Base của RAG từ SQL"""
     count = rag_index_refresh_service.reindex_all()
-    return jsonify({'success': True, 'synced_count': count, 'message': f'Đã đồng bộ {count} tài liệu sản phẩm vào RAG!'})
+    if model_name():
+        # A first embedding build can exceed the HTTP timeout. Use the existing worker.
+        rag_index_refresh_service.schedule('admin_vector_reindex')
+        message = f'Đã đồng bộ {count} tài liệu từ khóa. Đang đồng bộ vector trong nền.'
+    else:
+        message = f'Đã đồng bộ {count} tài liệu sản phẩm vào RAG!'
+    return jsonify(success=True, synced_count=count, message=message)
 
 @app.route('/api/admin/stats', methods=['GET'])
 @require_admin
 def api_admin_stats():
     """Lấy dữ liệu thống kê kiểm tra Trigger và Database"""
     stats = get_db_stats()
-    return jsonify({'success': True, 'stats': stats})
+    return jsonify(success=True, stats=stats, catalog_vectors=vector_index_status())
 
 
 @app.route('/api/admin/llm-usage', methods=['GET'])
@@ -810,6 +817,9 @@ register_customer_routes(
 
 from gateway_routes import register_gateway_routes
 register_gateway_routes(app, require_login, require_customer_payment, _sync_catalog_in_background)
+
+from store_routes import register_store_routes
+register_store_routes(app, require_login, require_admin, require_management, require_csrf, _sync_catalog_in_background)
 
 from product_social import register_product_social
 register_product_social(app, require_login, require_csrf, current_user)

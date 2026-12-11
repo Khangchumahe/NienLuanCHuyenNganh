@@ -30,6 +30,7 @@ from services.agentic_tools import (
     db_suggest_outfit,
 )
 from services.rag_engine import RAGEngine
+from services.catalog_vectors import semantic_scores
 from services.gemini_request import build_generate_config, gemini_error_details, gemini_http_status
 from services.size_chart import recommend_shirt_size
 from services.chat_support import SENSITIVE_CARD, identity_answer, store_answer
@@ -1015,12 +1016,17 @@ class AgenticRAGEngine:
             ) if value)
             query_tokens = rag._tokenize(query_text)
             documents = {doc["product_id"]: doc for doc in rag.knowledge_base}
+            semantic = semantic_scores(query_text, [
+                product_id for row in rows for product_id in row.get("product_ids", [row["id"]])
+            ])
             for row in rows:
-                scores = [
-                    rag._compute_cosine_similarity(query_tokens, documents[product_id]["tokens"])
-                    for product_id in row.get("product_ids", [row["id"]])
-                    if product_id in documents
-                ]
+                scores = []
+                for product_id in row.get("product_ids", [row["id"]]):
+                    if product_id not in documents:
+                        continue
+                    lexical = rag._compute_cosine_similarity(query_tokens, documents[product_id]["tokens"])
+                    vector = semantic.get(product_id, 0)
+                    scores.append(max(lexical, 0.6 * lexical + 0.4 * vector) if vector >= 0.50 else lexical)
                 row["relevance"] = max(scores, default=0.0)
             rows = sorted(rows, key=lambda row: (-row["relevance"], row["id"]))[:3]
             result["products"] = rows

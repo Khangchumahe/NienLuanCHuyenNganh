@@ -73,6 +73,7 @@ def test_env(db, marker):
     env = {k:v for k,v in os.environ.items() if not k.startswith(('AURA_GATEWAY_','AURA_MOMO_','AURA_ZALOPAY_','AURA_VNPAY_'))}
     for key in list(env):
         if key in {"GOOGLE_API_KEY","GEMINI_API_KEY","FLASK_SECRET_KEY","SECRET_KEY",
+                   "AURA_EMBEDDING_MODEL", "AURA_OLLAMA_URL",
                    "ZALOPAY_KEY1","ZALOPAY_KEY2","MOMO_ACCESS_KEY","MOMO_SECRET_KEY",
                    "CORS_ORIGINS","TRUST_PROXY","FLASK_COOKIE_SECURE","FLASK_COOKIE_SAMESITE",
                    "MAX_PENDING_ORDERS_PER_USER","AURA_LLM_DEBUG","WERKZEUG_RUN_MAIN"}:
@@ -202,7 +203,8 @@ class Suite:
         categories=self.api(p,"/api/categories")["categories"]
         assert len(categories)==6
         self.goto(p,"/")
-        self.expect(p.get_by_text("150 sản phẩm đang được công bố trên backend",exact=True)).to_be_visible()
+        first = self.api(p, "/api/products")["products"][0]
+        self.expect(p.get_by_role("heading", name=first["name"], exact=True).first).to_be_visible()
         self.goto(p,"/catalog")
         self.expect(p.get_by_text("150 sản phẩm",exact=True)).to_be_visible()
         nav=p.get_by_role("navigation",name="Danh mục sản phẩm")
@@ -247,7 +249,7 @@ class Suite:
         assert concrete["name"]==recommended["name"] or concrete["name"].startswith(recommended["name"]+" "), (recommended,concrete["name"])
         price=concrete["discount_price"] if concrete["discount_price"] is not None else concrete["price"]
         assert recommended["price"]==price, (recommended["price"],price)
-        card=p.locator("article").filter(has=p.get_by_text("Dữ liệu backend · ID "+str(recommended["id"]),exact=True))
+        card=p.locator("article").filter(has=p.locator(f'a[href="#/product/{recommended["id"]}"]'))
         self.expect(card.get_by_text(recommended["name"],exact=True)).to_be_visible()
         card.get_by_role("link",name="Xem chi tiết sản phẩm",exact=True).click()
         self.expect(p).to_have_url(re.compile(r"#/product/"+str(recommended["id"])+r"$"))
@@ -317,7 +319,7 @@ class Suite:
         assert response.status==200,response.status
         assert response.request.post_data_json=={"full_name":updated_name,"phone":updated_phone}
         assert response.request.headers.get("x-csrf-token")
-        self.expect(p.get_by_text("Đã cập nhật hồ sơ từ SQLite.",exact=True)).to_be_visible()
+        self.expect(p.get_by_text("Đã cập nhật hồ sơ.",exact=True)).to_be_visible()
         self.expect(p.locator("dl").get_by_text(updated_name,exact=True)).to_be_visible()
         me=self.api(p,"/api/auth/me")["user"]
         assert me["id"]==initial["id"] and me["email"]==email and me["role"]=="CUSTOMER"
@@ -332,7 +334,7 @@ class Suite:
         with p.expect_response(lambda r:r.url==self.base+"/api/customer/profile" and r.request.method=="PATCH") as pending:
             submit.click()
         assert pending.value.status==200
-        self.expect(p.get_by_text("Đã cập nhật hồ sơ từ SQLite.",exact=True)).to_be_visible()
+        self.expect(p.get_by_text("Đã cập nhật hồ sơ.",exact=True)).to_be_visible()
         assert self.api(p,"/api/auth/me")["user"]["phone"] in ("",None)
         storage=p.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
         assert updated_name not in storage and updated_phone not in storage and email not in storage and "csrf" not in storage.lower()
@@ -511,6 +513,8 @@ class Suite:
         self.expect(p.locator('[data-stat="products"]')).to_have_text(str(stats["products"]))
         self.expect(p.locator('[data-stat="orders"]')).to_have_text(str(stats["orders"]))
         self.expect(p.get_by_role("heading",name="Doanh thu 7 ngày")).to_be_visible()
+        self.expect(p.get_by_text("Số lượng bán theo ngày", exact=True)).to_be_visible()
+        self.expect(p.get_by_text("Doanh thu theo ngày", exact=True)).to_be_visible()
         self.goto(p,"/admin/system")
         self.expect(p.get_by_role("heading",name="Cơ sở dữ liệu và trigger")).to_be_visible()
         self.expect(p.get_by_role("heading",name=re.compile("Sử dụng LLM"))).to_be_visible()
@@ -523,6 +527,51 @@ class Suite:
         self.expect(staff.get_by_role("heading",name="Không có quyền truy cập")).to_be_visible()
         assert staff.request.get("/api/admin/stats").status==403
         assert staff.request.post("/api/admin/rag/reindex",data={},headers={"X-CSRF-Token":self.api(staff,"/api/auth/me")["csrf_token"]}).status==403
+
+    def addresses_coupons_and_receipts(self):
+        admin = self.new_page()
+        self.management_user(admin, "ADMIN")
+        self.goto(admin, "/manage/coupons")
+        admin.get_by_label("Mã coupon", exact=True).fill("E2E-COUPON")
+        admin.get_by_label("Mức giảm (%)", exact=True).fill("10")
+        self.click_response(admin, "/api/admin/coupons", admin.get_by_role("button", name="Lưu coupon"), 201)
+        self.expect(admin.get_by_role("cell", name="E2E-COUPON", exact=True)).to_be_visible()
+
+        staff = self.new_page()
+        self.management_user(staff, "STAFF")
+        _, variant = self.product(staff)
+        before = self.stock(variant["id"])
+        self.goto(staff, "/manage/stock-receipts")
+        staff.get_by_label("Số phiếu", exact=True).fill("PN-E2E")
+        staff.get_by_label("SKU", exact=True).fill(variant["sku"])
+        staff.get_by_label("Số lượng", exact=True).fill("2")
+        self.click_response(staff, "/api/admin/stock-receipts",
+                            staff.get_by_role("button", name="Ghi nhận nhập kho"), 201)
+        self.expect(staff.get_by_role("cell", name="PN-E2E", exact=True)).to_be_visible()
+        assert self.stock(variant["id"]) == before + 2
+
+        customer = self.new_page()
+        self.login_api(customer, self.register_api(customer))
+        self.goto(customer, "/addresses")
+        customer.get_by_label("Tên gợi nhớ", exact=True).fill("Nhà E2E")
+        customer.get_by_label("Địa chỉ giao hàng", exact=True).fill(ADDRESS)
+        self.click_response(customer, "/api/customer/addresses",
+                            customer.get_by_role("button", name="Lưu địa chỉ"), 201)
+        self.expect(customer.get_by_role("heading", name="Nhà E2E · Mặc định")).to_be_visible()
+        product, variant = self.product(customer)
+        self.add(customer, product, variant)
+        self.goto(customer, "/checkout")
+        self.expect(customer.get_by_label("Địa chỉ", exact=True)).to_have_value(ADDRESS)
+        customer.get_by_label("Mã coupon", exact=True).fill("E2E-COUPON")
+        customer.get_by_role("checkbox").check()
+        result = self.click_response(customer, "/api/customer/checkout",
+                                     customer.get_by_role("button", name="Xác nhận tạo đơn"), 201)
+        order = result.get("data", result)
+        subtotal = round(product["discount_price"] if product["discount_price"] is not None else product["price"])
+        assert order["coupon_code"] == "E2E-COUPON"
+        assert order["discount"] == subtotal // 10
+        assert order["total_amount"] == subtotal - order["discount"]
+        self.expect(customer.get_by_text(re.compile("Coupon E2E-COUPON"))).to_be_visible()
 
     def admin_catalog_inventory(self):
         p=self.new_page()
@@ -1059,6 +1108,7 @@ def main():
     artifacts=args.report_root.resolve()/(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")+"-"+marker[:8])
     artifacts.mkdir(parents=True)
     results=[]
+    expected_cases=0
     runner_errors=[]
     backend=frontend=None
     started=time.monotonic()
@@ -1085,7 +1135,7 @@ def main():
                         try:
                             suite=Suite(browser,expect,db,base,artifacts)
                             results=suite.results
-                            for name,case in [
+                            cases = [
                                 ("catalog_stylist",suite.catalog_stylist),
                                 ("authentication",suite.auth),
                                 ("customer_profile",suite.customer_profile),
@@ -1105,7 +1155,10 @@ def main():
                                 ("admin_catalog_inventory",suite.admin_catalog_inventory),
                                 ("responsive_smoke",suite.responsive_smoke),
                                 ("stylist_demo_context",suite.stylist_demo_context),
-                            ]:
+                                ("addresses_coupons_and_receipts",suite.addresses_coupons_and_receipts),
+                            ]
+                            expected_cases = len(cases)
+                            for name,case in cases:
                                 suite.run(name,case)
                             results=suite.results
                         finally:
@@ -1125,7 +1178,7 @@ def main():
             "cases":results,"runner_errors":runner_errors}
     (artifacts/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"\nE2E: {report['passed']} passed, {report['failed']} failed, {len(runner_errors)} runner errors; report: {artifacts/'report.json'}",flush=True)
-    return 0 if report["passed"]==19 and report["failed"]==0 and not runner_errors else 1
+    return 0 if expected_cases > 0 and report["passed"] == expected_cases and not runner_errors else 1
 
 if __name__=="__main__":
     sys.exit(main())
