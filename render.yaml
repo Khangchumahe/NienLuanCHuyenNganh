@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: aura-fashion-demo-a27c4e
+    runtime: python
+    branch: deployment
+    plan: free
+    autoDeploy: false
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      cd frontend-ecommerce &&
+      npm ci &&
+      sed -i "s|'http://127.0.0.1:5000'|window.location.origin|g" src/lib/nativePages.js &&
+      npm run build
+    startCommand: >-
+      python seed_products.py --no-html &&
+      gunicorn --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT demo_wsgi:app
+    healthCheckPath: /api/categories
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.14"
+      - key: NODE_VERSION
+        value: "24.22.3"
+      - key: AURA_DB_PATH
+        value: /tmp/aura-render-demo.sqlite3
+      - key: APP_ENV
+        value: production
+      - key: FLASK_COOKIE_SECURE
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: AURA_GATEWAY_ENABLED
+        value: "0"
+      - key: ALLOW_PAYMENT_SIMULATION
+        value: "0"
+      - key: CHATBOT_MODE
+        value: rules
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ZALOPAY_KEY1
+        generateValue: true
+      - key: ZALOPAY_KEY2
+        generateValue: true
